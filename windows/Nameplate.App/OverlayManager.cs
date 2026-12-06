@@ -112,16 +112,27 @@ internal sealed class OverlayManager : IDisposable
             attentionWindows.Add(window);
             _ = window.ShowForAsync(duration);
         }
+        var hookInstalled = false;
         try
         {
             attentionClickMonitor = new GlobalMouseMonitor(() =>
             {
                 _ = Application.Current.Dispatcher.BeginInvoke(() => DismissAttention(generation));
             });
+            hookInstalled = true;
         }
         catch (Win32Exception error)
         {
             Console.Error.WriteLine($"Nameplate: global click monitoring unavailable: {error.Message}");
+        }
+
+        // A click-through sticky card never sees the dismiss click without the global hook.
+        if (AttentionHookFallback.CardMustAcceptClicks(hookInstalled, duration is not null))
+        {
+            foreach (var window in attentionWindows)
+            {
+                window.AcceptClickToDismiss();
+            }
         }
     }
 

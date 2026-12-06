@@ -13,7 +13,11 @@ internal static partial class NativeMethods
     private const int WsExTransparent = 0x00000020;
     private const int WsExNoActivate = 0x08000000;
     private const int WsExToolWindow = 0x00000080;
+    private const uint SwpNoMove = 0x0002;
+    private const uint SwpNoSize = 0x0001;
+    private const uint SwpNoZOrder = 0x0004;
     private const uint SwpNoActivate = 0x0010;
+    private const uint SwpFrameChanged = 0x0020;
     private const uint SwpShowWindow = 0x0040;
 
     public static void ConfigureOverlay(nint handle, bool clickThrough)
@@ -25,6 +29,22 @@ internal static partial class NativeMethods
         }
 
         _ = SetWindowLong(handle, GwlExStyle, style);
+    }
+
+    public static void SetOverlayClickThrough(nint handle, bool clickThrough)
+    {
+        var style = GetWindowLong(handle, GwlExStyle) | WsExLayered | WsExToolWindow;
+        if (clickThrough)
+        {
+            style |= WsExTransparent | WsExNoActivate;
+        }
+        else
+        {
+            style &= ~(WsExTransparent | WsExNoActivate);
+        }
+
+        _ = SetWindowLong(handle, GwlExStyle, style);
+        _ = SetWindowPos(handle, 0, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoZOrder | SwpNoActivate | SwpFrameChanged);
     }
 
     public static void PositionWindow(nint handle, System.Drawing.Rectangle bounds)

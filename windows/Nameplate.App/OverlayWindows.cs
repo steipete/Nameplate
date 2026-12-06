@@ -455,6 +455,29 @@ internal sealed class AttentionWindow : OverlayWindow
 
     public event EventHandler? DismissRequested;
 
+    internal void AcceptClickToDismiss()
+    {
+        if (IsLoaded)
+        {
+            EnableCardClicks();
+        }
+        else
+        {
+            SourceInitialized += (_, _) => EnableCardClicks();
+        }
+
+        MouseDown += (_, _) => DismissRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void EnableCardClicks()
+    {
+        var handle = new WindowInteropHelper(this).Handle;
+        if (handle != 0)
+        {
+            NativeMethods.SetOverlayClickThrough(handle, false);
+        }
+    }
+
     public async Task ShowForAsync(TimeSpan? duration)
     {
         Show();

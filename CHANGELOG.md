@@ -2,6 +2,7 @@
 
 ## 0.5.3 - Unreleased
 
+- Fixed (Windows): a sticky attention card can be clicked away when global click monitoring cannot start.
 - Maintenance: refresh ten compatible Linux dependencies, including GTK bindings, while retaining Rust 1.92 support.
 
 ## 0.5.2 - 2026-11-15
