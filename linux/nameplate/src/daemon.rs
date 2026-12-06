@@ -5,9 +5,12 @@ use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
+
+static OWNS_SOCKET: AtomicBool = AtomicBool::new(false);
 
 pub fn socket_path() -> Result<PathBuf, String> {
     std::env::var_os("XDG_RUNTIME_DIR")
@@ -25,6 +28,7 @@ pub fn start_socket_listener(sender: mpsc::Sender<Event>) -> Result<(), String> 
         fs::remove_file(&path).map_err(|error| error.to_string())?;
     }
     let listener = UnixListener::bind(&path).map_err(|error| error.to_string())?;
+    OWNS_SOCKET.store(true, Ordering::Relaxed);
     thread::spawn(move || {
         for connection in listener.incoming() {
             let Ok(connection) = connection else { continue };
@@ -89,7 +93,10 @@ fn spawn_daemon() -> Result<(), String> {
 }
 
 pub fn remove_socket() {
-    if let Ok(path) = socket_path() {
-        let _ = fs::remove_file(path);
+    // A rejected second launch also runs GTK shutdown, but owns no socket.
+    if OWNS_SOCKET.swap(false, Ordering::Relaxed) {
+        if let Ok(path) = socket_path() {
+            let _ = fs::remove_file(path);
+        }
     }
 }

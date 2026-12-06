@@ -10,6 +10,8 @@
 
 - Maintenance: update Sparkle to 2.10.1, Microsoft.NET.Test.Sdk to 18.12.0, and compatible Rust dependencies while retaining Rust 1.92 and .NET 8 support.
 
+- Fixed (Linux): a second start no longer deletes the active daemon's command socket, and connect splashes preserve unacknowledged attention cards and their dismissal timers. Thanks @SebTardif (#50, #51).
+
 ## 0.5.1 - 2026-10-23
 
 **Highlights:** Windows commands now reach the calling session, with pipe access restricted to the signed-in user even when elevated.
