@@ -67,19 +67,18 @@ internal sealed class ConfigStore : IDisposable
 
     private LocalSettings LoadSettings()
     {
+        if (!File.Exists(SettingsPath))
+        {
+            return SettingsReload.Choose(null, unreadable: false, Settings);
+        }
+
         try
         {
-            return File.Exists(SettingsPath)
-                ? JsonSerializer.Deserialize<LocalSettings>(File.ReadAllText(SettingsPath), JsonOptions.Default) ?? new LocalSettings()
-                : new LocalSettings();
-        }
-        catch (JsonException)
-        {
-            return new LocalSettings();
+            return SettingsReload.Choose(File.ReadAllText(SettingsPath), unreadable: false, Settings);
         }
         catch (IOException)
         {
-            return new LocalSettings();
+            return SettingsReload.Choose(null, unreadable: true, Settings);
         }
     }
 

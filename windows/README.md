@@ -52,6 +52,8 @@ Local overrides:
 
 `%APPDATA%\Nameplate\settings.json`
 
+A reload that cannot read this file keeps the settings already in use. Deleting the file returns to the defaults.
+
 ```json
 {
   "name": "BUILD PC",

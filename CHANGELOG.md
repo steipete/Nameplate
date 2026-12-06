@@ -2,6 +2,7 @@
 
 ## 0.5.3 - Unreleased
 
+- Fixed: a settings reload that cannot read the file keeps the settings already in use, on Windows and Linux.
 - Maintenance: refresh ten compatible Linux dependencies, including GTK bindings, while retaining Rust 1.92 support.
 
 ## 0.5.2 - 2026-11-15

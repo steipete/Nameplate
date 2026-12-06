@@ -213,6 +213,23 @@ pub struct Settings {
     pub splash_duration: f64,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SettingsRead<'a> {
+    Missing,
+    Failed,
+    Bytes(&'a [u8]),
+}
+
+pub fn settings_after_read(read: SettingsRead<'_>, previous: Option<&Settings>) -> Settings {
+    match read {
+        SettingsRead::Missing => Settings::default(),
+        SettingsRead::Failed => previous.cloned().unwrap_or_default(),
+        SettingsRead::Bytes(bytes) => {
+            serde_json::from_slice(bytes).unwrap_or_else(|_| previous.cloned().unwrap_or_default())
+        }
+    }
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -327,6 +344,27 @@ mod tests {
         )
         .unwrap();
         assert_eq!(fleet["megaclaw"].name.as_deref(), Some("MEGACLAW"));
+    }
+
+    #[test]
+    fn failed_settings_read_keeps_the_running_settings() {
+        let mut previous = Settings::default();
+        previous.name = Some("Kept".to_owned());
+        let kept = settings_after_read(SettingsRead::Failed, Some(&previous));
+        assert_eq!(kept.name.as_deref(), Some("Kept"));
+        let malformed = settings_after_read(SettingsRead::Bytes(b"{"), Some(&previous));
+        assert_eq!(malformed.name.as_deref(), Some("Kept"));
+        let replaced =
+            settings_after_read(SettingsRead::Bytes(br#"{"name":"New"}"#), Some(&previous));
+        assert_eq!(replaced.name.as_deref(), Some("New"));
+    }
+
+    #[test]
+    fn missing_settings_file_uses_defaults() {
+        let mut previous = Settings::default();
+        previous.name = Some("Kept".to_owned());
+        let missing = settings_after_read(SettingsRead::Missing, Some(&previous));
+        assert_eq!(missing.name, None);
     }
 
     #[test]

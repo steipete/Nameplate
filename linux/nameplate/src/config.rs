@@ -3,7 +3,7 @@ use gtk::gio;
 use gtk::prelude::*;
 use nameplate_core::{Fleet, FleetEntry, Identity, Settings};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -21,17 +21,12 @@ pub fn config_dir() -> PathBuf {
 }
 
 pub fn load() -> LoadedConfig {
+    load_keeping(None)
+}
+
+pub fn load_keeping(previous: Option<&nameplate_core::Settings>) -> LoadedConfig {
     let directory = config_dir();
-    let settings = fs::read(directory.join("settings.json"))
-        .ok()
-        .and_then(|data| match serde_json::from_slice(&data) {
-            Ok(settings) => Some(settings),
-            Err(error) => {
-                eprintln!("nameplate: malformed settings.json: {error}");
-                None
-            }
-        })
-        .unwrap_or_default();
+    let settings = read_settings(&directory.join("settings.json"), previous);
     let host = nameplate_core::current_hostname();
     let fleet: Option<Fleet> = fs::read(directory.join("fleet.json"))
         .ok()
@@ -47,6 +42,29 @@ pub fn load() -> LoadedConfig {
         .and_then(|entries| entries.get(&nameplate_core::short_hostname(&host)));
     let identity = nameplate_core::resolve_identity(&host, &settings, fleet_entry);
     LoadedConfig { settings, identity }
+}
+
+fn read_settings(
+    path: &Path,
+    previous: Option<&nameplate_core::Settings>,
+) -> nameplate_core::Settings {
+    use nameplate_core::{SettingsRead, settings_after_read};
+    match fs::read(path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            settings_after_read(SettingsRead::Missing, previous)
+        }
+        Err(error) => {
+            eprintln!("nameplate: cannot read settings.json: {error}");
+            settings_after_read(SettingsRead::Failed, previous)
+        }
+        Ok(bytes) => match serde_json::from_slice(&bytes) {
+            Ok(settings) => settings,
+            Err(error) => {
+                eprintln!("nameplate: malformed settings.json: {error}");
+                settings_after_read(SettingsRead::Failed, previous)
+            }
+        },
+    }
 }
 
 pub fn watch_config(sender: mpsc::Sender<Event>) -> Result<gio::FileMonitor, gtk::glib::Error> {
