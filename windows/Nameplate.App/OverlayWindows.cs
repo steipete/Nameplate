@@ -35,11 +35,27 @@ internal abstract class OverlayWindow : Window
         SourceInitialized += OnSourceInitialized;
     }
 
-    protected Forms.Screen Screen { get; }
+    protected Forms.Screen Screen { get; private set; }
 
     internal void BringToFront()
     {
         NativeMethods.PositionWindow(new WindowInteropHelper(this).Handle, Screen.Bounds);
+    }
+
+    internal void PlaceOn(Forms.Screen screen)
+    {
+        Screen = screen;
+        var handle = new WindowInteropHelper(this).Handle;
+        if (handle == 0)
+        {
+            Left = screen.Bounds.Left;
+            Top = screen.Bounds.Top;
+            Width = screen.Bounds.Width;
+            Height = screen.Bounds.Height;
+            return;
+        }
+
+        ApplyScreenBounds(handle);
     }
 
     private bool ClickThrough { get; }
@@ -53,6 +69,11 @@ internal abstract class OverlayWindow : Window
         // too large, pushing the right/bottom border and its rounded corners
         // off-screen. GetDpiForWindow (not VisualTreeHelper.GetDpi, which WPF
         // only fills in after the window is shown) gives the correct scale now.
+        ApplyScreenBounds(handle);
+    }
+
+    private void ApplyScreenBounds(nint handle)
+    {
         var scale = NativeMethods.DpiScale(handle);
         Left = Screen.Bounds.Left / scale;
         Top = Screen.Bounds.Top / scale;

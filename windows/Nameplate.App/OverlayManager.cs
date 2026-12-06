@@ -65,7 +65,6 @@ internal sealed class OverlayManager : IDisposable
         }
 
         CloseWindows(splashWindows);
-        CloseAttention();
         if (force || appearanceChanged || screensChanged)
         {
             ReplaceDecorations(screens, identity, settings, animate);
@@ -78,6 +77,21 @@ internal sealed class OverlayManager : IDisposable
         renderedIdentity = identity;
         renderedSettings = settings;
         renderedScreens = screenKeys;
+        AttentionRebuild.Apply(
+            screensChanged,
+            attentionWindows,
+            screens,
+            (window, screen) => window.PlaceOn(screen),
+            window => window.Close());
+        if (attentionWindows.Count == 0)
+        {
+            attentionClickMonitor?.Dispose();
+            attentionClickMonitor = null;
+            return;
+        }
+
+        // Decoration windows are also topmost. Raise the card after they are rebuilt.
+        RaiseAttention();
     }
 
     public void ShowSplash()
@@ -158,6 +172,14 @@ internal sealed class OverlayManager : IDisposable
         attentionClickMonitor?.Dispose();
         attentionClickMonitor = null;
         CloseWindows(attentionWindows);
+    }
+
+    private void RaiseAttention()
+    {
+        foreach (var window in attentionWindows)
+        {
+            window.BringToFront();
+        }
     }
 
     private void ReplaceDecorations(

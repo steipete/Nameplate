@@ -93,7 +93,7 @@ The tray menu toggles frame, tag, and watermark and persists those choices here.
 - Host identity uses the lowercased first DNS label.
 - Default accent uses the same FNV-1a 64-bit hash and eight-color palette as macOS.
 - Pill text uses the same WCAG relative-luminance calculation and `0.4` dark-text threshold.
-- Every display receives independent frame, tag, watermark, splash, and attention windows. The splash traces the colored perimeter, brings the identity plate into focus, and respects Windows' client-animation setting.
+- Every display receives independent frame, tag, watermark, splash, and attention windows. The splash traces the colored perimeter, brings the identity plate into focus, and respects Windows' client-animation setting. A settings change or display change keeps an open attention card. A display change moves that card onto the screens that are attached now.
 - All overlay layers use Win32 layered/transparent/no-activate/tool-window styles. A passive low-level mouse observer dismisses attention on any button press and always forwards the original event, so the intended control still receives it.
 
 The Windows app uses WPF plus the built-in WinForms `NotifyIcon`; application and Core projects have no third-party NuGet dependencies. xUnit is used only by the test projects.

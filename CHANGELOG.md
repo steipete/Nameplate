@@ -2,6 +2,7 @@
 
 ## 0.5.3 - Unreleased
 
+- Fixed (Windows): a settings change or display change keeps an open attention card and moves it onto the current screens.
 - Maintenance: refresh ten compatible Linux dependencies, including GTK bindings, while retaining Rust 1.92 support.
 
 ## 0.5.2 - 2026-11-15
