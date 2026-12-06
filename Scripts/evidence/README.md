@@ -28,6 +28,13 @@ source revision. Pixel checks fail when the photographed pill is missing or misp
   checks photographed pixels. CI uploads `nameplate-linux-runtime`. Its one virtual
   display does not establish physical multi-monitor or Wayland behavior.
 
+For Linux daemon lifecycle regressions, build `linux/target/debug/nameplate`, then
+run `dbus-run-session -- python3 Scripts/evidence/linux_lifecycle.py
+linux/target/debug/nameplate /absolute/output`. This also requires `xdotool`.
+It verifies duplicate-launch socket ownership, stale-socket recovery, and attention
+surviving a splash while retaining click and timeout dismissal. The output includes
+before/after splash screenshots and a machine-readable `results.json`.
+
 Runtime screenshots supplement the shared placement vectors and native tests. They
 do not substitute for physical display-connect/disconnect, monitor rearrangement,
 mixed-scale, notch, or click-through interaction checks.
