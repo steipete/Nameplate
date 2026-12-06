@@ -1,8 +1,17 @@
 # Changelog
 
-## 0.5.2 - Unreleased
+## 0.5.3 - Unreleased
 
 - Fixed (Linux): the unlock splash listens only for this process's logind session. Another seat unlocking no longer matches.
+- Maintenance: refresh ten compatible Linux dependencies, including GTK bindings, while retaining Rust 1.92 support.
+
+## 0.5.2 - 2026-11-15
+
+**Highlights:** Update Sparkle with fixes for update installation and release-note handling, plus refreshed Linux and Windows dependencies.
+
+- Maintenance: update Sparkle to 2.10.1, Microsoft.NET.Test.Sdk to 18.12.0, and compatible Rust dependencies while retaining Rust 1.92 and .NET 8 support.
+
+- Fixed (Linux): a second start no longer deletes the active daemon's command socket, and connect splashes preserve unacknowledged attention cards and their dismissal timers. Thanks @SebTardif (#50, #51).
 
 ## 0.5.1 - 2026-10-23
 
