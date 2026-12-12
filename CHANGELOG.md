@@ -2,6 +2,12 @@
 
 ## 0.5.3 - Unreleased
 
+- Fixed (Windows): preserve active attention cards and their original timeout across settings and display changes; keep sticky cards dismissible if the global mouse hook fails, with click-through outside the card. Thanks @SebTardif (#56, #57).
+- Fixed (Windows/Linux): retain running preferences when settings cannot be read or parsed; deleting settings still restores defaults. Thanks @SebTardif (#58).
+- Fixed (Linux): follow monitor geometry changes for decorations and active attention without restarting its timeout. Thanks @SebTardif (#59).
+
+- Maintenance: refresh eleven additional compatible Linux dependency pins, retaining Rust 1.92.
+- Maintenance: update the Windows test SDK to 18.13.0 and its Visual Studio runner to 4.0.2.
 - Maintenance: refresh ten compatible Linux dependencies, including GTK bindings, while retaining Rust 1.92 support.
 
 ## 0.5.2 - 2026-11-15

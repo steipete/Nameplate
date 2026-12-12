@@ -38,6 +38,17 @@ jobs:
         run: dotnet test windows/Nameplate.App.Tests/Nameplate.App.Tests.csproj
       - name: Build app
         run: dotnet build windows/Nameplate.App/Nameplate.App.csproj
+      # One-time baseline reproduction, removed after the maintenance proof is captured.
+      - name: Reproduce baseline Windows maintenance defects
+        shell: pwsh
+        run: |
+          git fetch --depth=1 origin 5bbd5af6b6f728444b1da06ae3846190df8776d3
+          $baseline = "$env:RUNNER_TEMP/nameplate-baseline"
+          git worktree add --detach $baseline 5bbd5af6b6f728444b1da06ae3846190df8776d3
+          Copy-Item windows/Nameplate.Evidence/* "$baseline/windows/Nameplate.Evidence/" -Force
+          Set-Content "$baseline/windows/Nameplate.App/GlobalMouseMonitor.cs" 'namespace Nameplate.App; internal sealed class GlobalMouseMonitor : System.IDisposable { public GlobalMouseMonitor(System.Action callback) { throw new System.ComponentModel.Win32Exception("Synthetic hook failure"); } public void Dispose() {} }'
+          dotnet run --project "$baseline/windows/Nameplate.Evidence/Nameplate.Evidence.csproj" -- "$env:RUNNER_TEMP/nameplate-windows-evidence/baseline" --maintenance-only
+          if ($LASTEXITCODE -ne 0) { throw 'Baseline reproduction failed' }
       - name: Capture live Windows placement
         env:
           NAMEPLATE_EVIDENCE_SHA: ${{ github.sha }}
@@ -62,13 +73,15 @@ jobs:
         working-directory: linux
         run: cargo test --workspace
       - name: Install X11 evidence tools
-        run: sudo apt-get install -y xvfb openbox xcompmgr x11-xserver-utils x11-utils imagemagick dbus-x11 python3-pil fonts-dejavu-core xdotool
+        run: sudo apt-get install -y xvfb xserver-xephyr openbox xcompmgr x11-xserver-utils x11-utils imagemagick dbus-x11 python3-pil fonts-dejavu-core xdotool
       - name: Capture live Linux placement
         env:
           NAMEPLATE_EVIDENCE_SHA: ${{ github.sha }}
         run: dbus-run-session -- python3 Scripts/evidence/linux.py "${{ runner.temp }}/nameplate-linux-evidence"
       - name: Verify Linux daemon lifecycle
         run: dbus-run-session -- python3 Scripts/evidence/linux_lifecycle.py linux/target/debug/nameplate "${{ runner.temp }}/nameplate-linux-evidence/lifecycle"
+      - name: Verify settings reload and live monitor resize
+        run: dbus-run-session -- python3 Scripts/evidence/linux_maintenance.py linux/target/debug/nameplate "${{ runner.temp }}/nameplate-linux-evidence/maintenance"
       - name: Upload Linux runtime evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

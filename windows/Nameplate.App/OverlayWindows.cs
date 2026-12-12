@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -35,11 +36,27 @@ internal abstract class OverlayWindow : Window
         SourceInitialized += OnSourceInitialized;
     }
 
-    protected Forms.Screen Screen { get; }
+    protected Forms.Screen Screen { get; private set; }
 
     internal void BringToFront()
     {
         NativeMethods.PositionWindow(new WindowInteropHelper(this).Handle, Screen.Bounds);
+    }
+
+    internal void PlaceOn(Forms.Screen screen)
+    {
+        Screen = screen;
+        var handle = new WindowInteropHelper(this).Handle;
+        if (handle == 0)
+        {
+            Left = screen.Bounds.Left;
+            Top = screen.Bounds.Top;
+            Width = screen.Bounds.Width;
+            Height = screen.Bounds.Height;
+            return;
+        }
+
+        ApplyScreenBounds(handle);
     }
 
     private bool ClickThrough { get; }
@@ -53,6 +70,11 @@ internal abstract class OverlayWindow : Window
         // too large, pushing the right/bottom border and its rounded corners
         // off-screen. GetDpiForWindow (not VisualTreeHelper.GetDpi, which WPF
         // only fills in after the window is shown) gives the correct scale now.
+        ApplyScreenBounds(handle);
+    }
+
+    private void ApplyScreenBounds(nint handle)
+    {
         var scale = NativeMethods.DpiScale(handle);
         Left = Screen.Bounds.Left / scale;
         Top = Screen.Bounds.Top / scale;
@@ -420,6 +442,11 @@ internal sealed class SplashWindow : OverlayWindow
 internal sealed class AttentionWindow : OverlayWindow
 {
     private readonly CancellationTokenSource lifetime = new();
+    private readonly Border card;
+    private readonly Brush accent;
+    private readonly string colorHex;
+    private readonly AttentionRequest request;
+    private Popup? dismissPopup;
 
     public AttentionWindow(
         Forms.Screen screen,
@@ -447,13 +474,50 @@ internal sealed class AttentionWindow : OverlayWindow
             });
         grid.Children.Add(frame);
 
-        var card = CreateAttentionCard(accent, identity.ColorHex, request);
+        this.accent = accent;
+        colorHex = identity.ColorHex;
+        this.request = request;
+        card = CreateAttentionCard(accent, colorHex, request);
         grid.Children.Add(card);
         Content = grid;
         Closed += OnClosed;
     }
 
     public event EventHandler? DismissRequested;
+
+    internal void AcceptCardClickToDismiss()
+    {
+        UpdateLayout();
+        // A separate card-sized HWND preserves click-through everywhere else.
+        var clickableCard = CreateAttentionCard(accent, colorHex, request);
+        clickableCard.Margin = new Thickness(0);
+        clickableCard.Width = card.ActualWidth;
+        clickableCard.MouseDown += (_, _) => DismissRequested?.Invoke(this, EventArgs.Empty);
+        ((TextBlock)((StackPanel)clickableCard.Child).Children[2]).Text = "Click this card to dismiss";
+        card.Visibility = Visibility.Hidden;
+        dismissPopup = new Popup
+        {
+            AllowsTransparency = true,
+            PlacementTarget = card,
+            Placement = PlacementMode.Relative,
+            StaysOpen = true,
+            Child = clickableCard,
+            IsOpen = true,
+        };
+    }
+
+    internal new void PlaceOn(Forms.Screen screen)
+    {
+        base.PlaceOn(screen);
+        if (dismissPopup is not null)
+        {
+            // Popup placement does not automatically follow a moved top-level HWND.
+            UpdateLayout();
+            dismissPopup.HorizontalOffset += 1;
+            dismissPopup.HorizontalOffset -= 1;
+        }
+    }
+
 
     public async Task ShowForAsync(TimeSpan? duration)
     {
@@ -514,6 +578,7 @@ internal sealed class AttentionWindow : OverlayWindow
 
     private void OnClosed(object? sender, EventArgs args)
     {
+        if (dismissPopup is not null) dismissPopup.IsOpen = false;
         lifetime.Cancel();
         lifetime.Dispose();
     }

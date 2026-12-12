@@ -3,7 +3,7 @@ use gtk::gio;
 use gtk::prelude::*;
 use nameplate_core::{Fleet, FleetEntry, Identity, Settings};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -21,17 +21,12 @@ pub fn config_dir() -> PathBuf {
 }
 
 pub fn load() -> LoadedConfig {
+    load_keeping(None)
+}
+
+pub fn load_keeping(previous: Option<&Settings>) -> LoadedConfig {
     let directory = config_dir();
-    let settings = fs::read(directory.join("settings.json"))
-        .ok()
-        .and_then(|data| match serde_json::from_slice(&data) {
-            Ok(settings) => Some(settings),
-            Err(error) => {
-                eprintln!("nameplate: malformed settings.json: {error}");
-                None
-            }
-        })
-        .unwrap_or_default();
+    let settings = read_settings(&directory.join("settings.json"), previous);
     let host = nameplate_core::current_hostname();
     let fleet: Option<Fleet> = fs::read(directory.join("fleet.json"))
         .ok()
@@ -47,6 +42,23 @@ pub fn load() -> LoadedConfig {
         .and_then(|entries| entries.get(&nameplate_core::short_hostname(&host)));
     let identity = nameplate_core::resolve_identity(&host, &settings, fleet_entry);
     LoadedConfig { settings, identity }
+}
+
+fn read_settings(path: &Path, previous: Option<&Settings>) -> Settings {
+    match fs::read(path) {
+        Ok(bytes) => match serde_json::from_slice(&bytes) {
+            Ok(settings) => settings,
+            Err(error) => {
+                eprintln!("nameplate: malformed settings.json: {error}");
+                previous.cloned().unwrap_or_default()
+            }
+        },
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Settings::default(),
+        Err(error) => {
+            eprintln!("nameplate: cannot read settings.json: {error}");
+            previous.cloned().unwrap_or_default()
+        }
+    }
 }
 
 pub fn watch_config(sender: mpsc::Sender<Event>) -> Result<gio::FileMonitor, gtk::glib::Error> {
@@ -67,4 +79,32 @@ pub fn watch_config(sender: mpsc::Sender<Event>) -> Result<gio::FileMonitor, gtk
         }
     });
     Ok(monitor)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn real_file_reload_keeps_failed_reads_and_resets_deleted_files() {
+        let dir = std::env::temp_dir().join(format!("nameplate-settings-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("settings.json");
+        let previous = Settings {
+            name: Some("Kept".into()),
+            tag_enabled: false,
+            ..Settings::default()
+        };
+        fs::write(&path, "{").unwrap();
+        assert_eq!(read_settings(&path, Some(&previous)), previous);
+        assert_eq!(read_settings(&dir, Some(&previous)), previous);
+        fs::write(&path, r#"{"name":"New"}"#).unwrap();
+        assert_eq!(
+            read_settings(&path, Some(&previous)).name.as_deref(),
+            Some("New")
+        );
+        fs::remove_file(&path).unwrap();
+        assert_eq!(read_settings(&path, Some(&previous)), Settings::default());
+        fs::remove_dir(&dir).unwrap();
+    }
 }
