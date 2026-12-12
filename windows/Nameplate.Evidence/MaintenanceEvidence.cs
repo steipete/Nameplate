@@ -16,8 +16,10 @@ namespace Nameplate.App;
 
 internal static class MaintenanceEvidence
 {
-    public static void Run(string output, bool baseline)
+    public static void Run(string output)
     {
+        if (SynchronizationContext.Current is not DispatcherSynchronizationContext)
+            throw new InvalidOperationException("Runtime evidence needs the WPF dispatcher context.");
         var results = new Dictionary<string, bool>();
         void Check(string name, bool value, bool expected = true)
         {
@@ -34,7 +36,7 @@ internal static class MaintenanceEvidence
         Set("SettingsPath", path);
         var load = typeof(ConfigStore).GetMethod("LoadSettings", BindingFlags.Instance | BindingFlags.NonPublic)!;
         File.WriteAllText(path, "{");
-        Check("malformed_settings_retained", ((LocalSettings)load.Invoke(config, null)!).Name == settings.Name, !baseline);
+        Check("malformed_settings_retained", ((LocalSettings)load.Invoke(config, null)!).Name == settings.Name);
         File.Delete(path);
         Check("missing_settings_reset", ((LocalSettings)load.Invoke(config, null)!).Name is null);
 
@@ -45,10 +47,8 @@ internal static class MaintenanceEvidence
         NativeMethods.PositionWindow(new WindowInteropHelper(backdrop).Handle, screen.Bounds);
         Pump(300);
         List<AttentionWindow> Windows(OverlayManager manager) => (List<AttentionWindow>)typeof(OverlayManager).GetField("attentionWindows", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(manager)!;
-        var constructor = typeof(OverlayManager).GetConstructors().Single();
-        OverlayManager Manager(bool failHook) => (OverlayManager)constructor.Invoke(constructor.GetParameters().Length == 1
-            ? new object[] { config }
-            : new object?[] { config, failHook ? (Func<Action, IDisposable>)(_ => throw new Win32Exception("Synthetic hook failure")) : null });
+        OverlayManager Manager(bool failHook) => new(config,
+            failHook ? _ => throw new Win32Exception("Synthetic hook failure") : null);
         using (var manager = Manager(true))
         {
             manager.ShowAttention(new AttentionRequest { Message = "Synthetic sticky attention" });
@@ -57,11 +57,11 @@ internal static class MaintenanceEvidence
             var center = new NativePoint(screen.Bounds.Left + screen.Bounds.Width / 2, screen.Bounds.Top + screen.Bounds.Height / 2);
             var corner = new NativePoint(screen.Bounds.Left + 30, screen.Bounds.Top + 30);
             var backdropHandle = new WindowInteropHelper(backdrop).Handle;
-            Check("fallback_card_interactive", WindowFromPoint(center) != backdropHandle, !baseline);
+            Check("fallback_card_interactive", WindowFromPoint(center) != backdropHandle);
             Check("fallback_outside_forwards", WindowFromPoint(corner) == backdropHandle);
             Click(center);
             Pump(250);
-            Check("fallback_card_dismisses", Windows(manager).Count == 0, !baseline);
+            Check("fallback_card_dismisses", Windows(manager).Count == 0);
             var elapsed = Stopwatch.StartNew();
             manager.ShowAttention(new AttentionRequest { Message = "Synthetic timed attention", Duration = 4 });
             Pump(1500);
@@ -69,13 +69,12 @@ internal static class MaintenanceEvidence
             manager.Rebuild(animate: false);
             Pump(250);
             Capture("attention-after-rebuild.png");
-            Check("attention_survives_rebuild", Windows(manager).Count > 0, !baseline);
+            Check("attention_survives_rebuild", Windows(manager).Count > 0);
             Pump(Math.Max(1, 4300 - (int)elapsed.ElapsedMilliseconds));
             Check("timeout_comparison_window", elapsed.ElapsedMilliseconds < 5300);
             Check("original_timeout_expires", Windows(manager).Count == 0);
         }
         Set("Settings", settings);
-        if (!baseline)
         {
             using var manager = Manager(false);
             manager.ShowAttention(new AttentionRequest { Message = "Synthetic global click forwarding" });

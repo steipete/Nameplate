@@ -18,6 +18,6 @@
     <Compile Include="../Nameplate.App/OverlayManager.cs" Link="OverlayManager.cs" />
     <Compile Include="../Nameplate.App/ConfigStore.cs" Link="ConfigStore.cs" />
     <Compile Include="../Nameplate.App/GlobalMouseMonitor.cs" Link="GlobalMouseMonitor.cs" />
-    <Compile Include="../Nameplate.App/AttentionRebuild.cs" Link="AttentionRebuild.cs" Condition="Exists('../Nameplate.App/AttentionRebuild.cs')" />
+    <Compile Include="../Nameplate.App/AttentionRebuild.cs" Link="AttentionRebuild.cs" />
   </ItemGroup>
 </Project>

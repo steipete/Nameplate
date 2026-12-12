@@ -22,11 +22,7 @@ internal static class EvidenceProgram
         Directory.CreateDirectory(output);
         Forms.Application.SetHighDpiMode(Forms.HighDpiMode.PerMonitorV2);
         _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-        if (args.Length > 1 && args[1] == "--maintenance-only")
-        {
-            MaintenanceEvidence.Run(output, baseline: true);
-            return;
-        }
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
         var screen = Forms.Screen.PrimaryScreen ?? throw new InvalidOperationException("No live Windows desktop available.");
         var accent = new SolidColorBrush(Color.FromRgb(29, 158, 117));
         var label = new TextBlock
@@ -103,7 +99,7 @@ internal static class EvidenceProgram
             os = Environment.OSVersion.ToString(), cases = rows,
         }, new JsonSerializerOptions { WriteIndented = true }));
         backdrop.Close();
-        MaintenanceEvidence.Run(output, baseline: false);
+        MaintenanceEvidence.Run(output);
         Console.WriteLine($"Captured and verified {rows.Count} production TagWindow cases at native scale {scale}×.");
     }
 

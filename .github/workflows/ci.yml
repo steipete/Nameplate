@@ -38,17 +38,6 @@ jobs:
         run: dotnet test windows/Nameplate.App.Tests/Nameplate.App.Tests.csproj
       - name: Build app
         run: dotnet build windows/Nameplate.App/Nameplate.App.csproj
-      # One-time baseline reproduction, removed after the maintenance proof is captured.
-      - name: Reproduce baseline Windows maintenance defects
-        shell: pwsh
-        run: |
-          git fetch --depth=1 origin 5bbd5af6b6f728444b1da06ae3846190df8776d3
-          $baseline = "$env:RUNNER_TEMP/nameplate-baseline"
-          git worktree add --detach $baseline 5bbd5af6b6f728444b1da06ae3846190df8776d3
-          Copy-Item windows/Nameplate.Evidence/* "$baseline/windows/Nameplate.Evidence/" -Force
-          Set-Content "$baseline/windows/Nameplate.App/GlobalMouseMonitor.cs" 'namespace Nameplate.App; internal sealed class GlobalMouseMonitor : System.IDisposable { public GlobalMouseMonitor(System.Action callback) { throw new System.ComponentModel.Win32Exception("Synthetic hook failure"); } public void Dispose() {} }'
-          dotnet run --project "$baseline/windows/Nameplate.Evidence/Nameplate.Evidence.csproj" -- "$env:RUNNER_TEMP/nameplate-windows-evidence/baseline" --maintenance-only
-          if ($LASTEXITCODE -ne 0) { throw 'Baseline reproduction failed' }
       - name: Capture live Windows placement
         env:
           NAMEPLATE_EVIDENCE_SHA: ${{ github.sha }}
