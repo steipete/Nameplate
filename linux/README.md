@@ -78,7 +78,7 @@ Fleet identity is read from `~/.config/nameplate/fleet.json`, or `$XDG_CONFIG_HO
 }
 ```
 
-Local overrides and visual settings live beside it in `settings.json`. Unknown fields are ignored; omitted fields use Linux application defaults.
+Local overrides and visual settings live beside it in `settings.json`. Unknown fields are ignored; omitted fields use Linux application defaults. Unreadable or malformed settings preserve the running settings; deleting the file restores defaults. Monitor resolution and position changes resize the overlays, including active attention, without restarting its timeout.
 
 ```json
 {

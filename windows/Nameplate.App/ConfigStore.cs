@@ -67,20 +67,7 @@ internal sealed class ConfigStore : IDisposable
 
     private LocalSettings LoadSettings()
     {
-        try
-        {
-            return File.Exists(SettingsPath)
-                ? JsonSerializer.Deserialize<LocalSettings>(File.ReadAllText(SettingsPath), JsonOptions.Default) ?? new LocalSettings()
-                : new LocalSettings();
-        }
-        catch (JsonException)
-        {
-            return new LocalSettings();
-        }
-        catch (IOException)
-        {
-            return new LocalSettings();
-        }
+        return SettingsFile.Load(SettingsPath, Settings);
     }
 
     private IReadOnlyDictionary<string, FleetEntry> LoadFleet()

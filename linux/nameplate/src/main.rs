@@ -88,9 +88,7 @@ fn run_daemon() {
             }
             let monitors = display.monitors();
             let sender = sender.clone();
-            monitors.connect_items_changed(move |_, _, _, _| {
-                let _ = sender.send(Event::MonitorsChanged);
-            });
+            watch_monitor_list(&monitors, &sender);
         }
 
         // GDK can finish publishing the initial monitor list during activation.
@@ -130,6 +128,37 @@ fn run_daemon() {
 
     application.connect_shutdown(|_| daemon::remove_socket());
     application.run();
+}
+
+fn watch_monitor_list(monitors: &gtk::gio::ListModel, sender: &mpsc::Sender<Event>) {
+    let count = monitors.n_items();
+    for index in 0..count {
+        connect_monitor_geometry(monitors, index, sender);
+    }
+    let sender = sender.clone();
+    monitors.connect_items_changed(move |list, position, _removed, added| {
+        for offset in 0..added {
+            connect_monitor_geometry(list, position + offset, &sender);
+        }
+        let _ = sender.send(Event::MonitorsChanged);
+    });
+}
+
+fn connect_monitor_geometry(
+    monitors: &gtk::gio::ListModel,
+    index: u32,
+    sender: &mpsc::Sender<Event>,
+) {
+    let Some(item) = monitors.item(index) else {
+        return;
+    };
+    let Ok(monitor) = item.downcast::<gtk::gdk::Monitor>() else {
+        return;
+    };
+    let sender = sender.clone();
+    monitor.connect_geometry_notify(move |_| {
+        let _ = sender.send(Event::MonitorsChanged);
+    });
 }
 
 fn install_transparent_css() {

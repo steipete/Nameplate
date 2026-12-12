@@ -3,14 +3,14 @@ use gtk::prelude::*;
 
 pub fn prepare_window(
     window: &gtk::Window,
-    _monitor: &gtk::gdk::Monitor,
+    monitor: &gtk::gdk::Monitor,
     geometry: gtk::gdk::Rectangle,
 ) {
     #[cfg(all(target_os = "linux", feature = "layer-shell"))]
-    if is_wayland(&_monitor.display()) {
+    if is_wayland(&monitor.display()) {
         use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
         window.init_layer_shell();
-        window.set_monitor(Some(_monitor));
+        window.set_monitor(Some(monitor));
         window.set_layer(Layer::Overlay);
         window.set_keyboard_mode(KeyboardMode::None);
         window.set_exclusive_zone(0);
@@ -19,6 +19,33 @@ pub fn prepare_window(
             window.set_anchor(edge, true);
         }
     }
+
+    let weak_window = window.downgrade();
+    let handler = monitor.connect_geometry_notify(move |monitor| {
+        let Some(window) = weak_window.upgrade() else {
+            return;
+        };
+        if !window.is_visible() {
+            return;
+        }
+        let geometry = monitor.geometry();
+        window.set_default_size(geometry.width(), geometry.height());
+        if let Some(area) = window.child().and_downcast::<gtk::DrawingArea>() {
+            area.set_content_width(geometry.width());
+            area.set_content_height(geometry.height());
+        }
+        if let Some(surface) = window.surface() {
+            configure_x11(&surface, geometry);
+        }
+    });
+
+    let monitor = monitor.clone();
+    let handler = std::cell::RefCell::new(Some(handler));
+    window.connect_destroy(move |_| {
+        if let Some(handler) = handler.borrow_mut().take() {
+            monitor.disconnect(handler);
+        }
+    });
 
     window.connect_realize(move |window| {
         let Some(surface) = window.surface() else {

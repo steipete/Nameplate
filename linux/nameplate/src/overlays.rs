@@ -85,7 +85,7 @@ impl OverlayManager {
     }
 
     pub fn reload(&mut self) {
-        let next = config::load();
+        let next = config::load_keeping(Some(&self.config.settings));
         if next == self.config {
             return;
         }
