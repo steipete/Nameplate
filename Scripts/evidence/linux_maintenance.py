@@ -82,6 +82,8 @@ try:
             parent_window = run(['xdotool', 'search', '--class', 'Xephyr'], parent_env).split()[0]
             run(['xdotool', 'windowsize', parent_window, '850', '550'], parent_env)
             time.sleep(0.7)
+            # Refresh Xephyr's RandR resources before sampling the resized root.
+            run(['xrandr'], env)
             dimensions = []
             for window in windows:
                 result = subprocess.run(['xdotool', 'getwindowgeometry', '--shell', window], env=env, text=True, capture_output=True)
