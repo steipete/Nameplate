@@ -87,8 +87,14 @@ mod tests {
 
     #[test]
     fn real_file_reload_keeps_failed_reads_and_resets_deleted_files() {
-        let dir = std::env::temp_dir().join(format!("nameplate-settings-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
+        use std::os::unix::fs::DirBuilderExt;
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir =
+            std::env::temp_dir().join(format!("nameplate-settings-{}-{nonce}", std::process::id()));
+        fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
         let path = dir.join("settings.json");
         let previous = Settings {
             name: Some("Kept".into()),

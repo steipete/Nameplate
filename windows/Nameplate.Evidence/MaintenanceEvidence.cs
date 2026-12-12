@@ -32,13 +32,21 @@ internal static class MaintenanceEvidence
         void Set(string property, object value) => typeof(ConfigStore).GetField($"<{property}>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(config, value);
         Set("Settings", settings);
         Set("Identity", new MachineIdentity("Synthetic evidence", "#1D9E75", "★"));
-        var path = Path.Combine(output, "synthetic-settings.json");
-        Set("SettingsPath", path);
-        var load = typeof(ConfigStore).GetMethod("LoadSettings", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        File.WriteAllText(path, "{");
-        Check("malformed_settings_retained", ((LocalSettings)load.Invoke(config, null)!).Name == settings.Name);
-        File.Delete(path);
-        Check("missing_settings_reset", ((LocalSettings)load.Invoke(config, null)!).Name is null);
+        var settingsProbe = Directory.CreateTempSubdirectory("nameplate-settings-");
+        try
+        {
+            var path = Path.Combine(settingsProbe.FullName, "settings.json");
+            Set("SettingsPath", path);
+            var load = typeof(ConfigStore).GetMethod("LoadSettings", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            File.WriteAllText(path, "{");
+            Check("malformed_settings_retained", ((LocalSettings)load.Invoke(config, null)!).Name == settings.Name);
+            File.Delete(path);
+            Check("missing_settings_reset", ((LocalSettings)load.Invoke(config, null)!).Name is null);
+        }
+        finally
+        {
+            settingsProbe.Delete(recursive: true);
+        }
 
         var backdropClicks = 0;
         var backdrop = new Window { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, Background = new SolidColorBrush(Color.FromRgb(15, 20, 26)), Topmost = false };
