@@ -10,6 +10,7 @@ DerivedData/
 /Nameplate.app
 
 # Release artifacts
+/.release-artifacts/
 Nameplate-*.zip
 
 # Xcode workspace/user data
