@@ -2,6 +2,27 @@
 <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
   <channel>
     <item>
+      <title>0.5.3</title>
+      <pubDate>Mon, 21 Dec 2026 17:36:34 +0000</pubDate>
+      <sparkle:version>15</sparkle:version>
+      <sparkle:shortVersionString>0.5.3</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+      <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+      <description>&lt;pre&gt;**Highlights:** Attention cards keep their timers across display changes on Windows and Linux. On macOS, dismissing a queued request now unblocks the waiting CLI, and Sparkle 2.11.0 includes security fixes for update paths and release-note links.
+
+- Fixed (Windows): preserve active attention cards and their original timeout across settings and display changes; keep sticky cards dismissible if the global mouse hook fails, with click-through outside the card. Thanks @SebTardif (#56, #57).
+- Fixed (Linux): follow monitor geometry changes for decorations and active attention without restarting its timeout. Thanks @SebTardif (#59).
+- Fixed (macOS): `nameplate dismiss` now acknowledges queued `--wait` requests even before the app picks them up.
+- Fixed (Linux): a second start no longer deletes the active daemon&amp;#x27;s command socket, and connect splashes preserve unacknowledged attention cards and their dismissal timers. Thanks @SebTardif (#50, #51).
+- Fixed (Windows/Linux): retain running preferences when settings cannot be read or parsed; deleting settings still restores defaults. Thanks @SebTardif (#58).
+- Maintenance: update Sparkle to 2.11.0 and refresh six Linux dependency pins while keeping Rust 1.92.
+- Maintenance: refresh eleven additional compatible Linux dependency pins, retaining Rust 1.92.
+- Maintenance: update the Windows test SDK to 18.13.0 and its Visual Studio runner to 4.0.2.
+- Maintenance: refresh ten compatible Linux dependencies, including GTK bindings, while retaining Rust 1.92 support.
+&lt;/pre&gt;</description>
+      <enclosure url="https://github.com/steipete/Nameplate/releases/download/v0.5.3/Nameplate-0.5.3.zip" length="3040974" type="application/octet-stream" sparkle:edSignature="wHv+C0KC+4VCEg7ukmyoeAhILGxCeq1HaO5GHf4YMaNA+hnH4uhUPpxnKNEMiTtSCmzn+TB2QQ+cnQavByCHBA==" />
+    </item>
+    <item>
       <title>0.5.2</title>
       <pubDate>Mon, 16 Nov 2026 07:31:24 +0000</pubDate>
       <sparkle:version>14</sparkle:version>
