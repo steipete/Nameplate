@@ -507,7 +507,7 @@ dependencies = [
 
 [[package]]
 name = "nameplate"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "cairo-rs",
  "gdk4-x11",
@@ -520,7 +520,7 @@ dependencies = [
 
 [[package]]
 name = "nameplate-core"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "serde",
  "serde_json",

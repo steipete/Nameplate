@@ -1,13 +1,17 @@
 # Changelog
 
-## 0.5.3 - Unreleased
+## 0.5.4 - Unreleased
 
-- Fixed (macOS): `nameplate dismiss` now acknowledges queued `--wait` requests even before the app picks them up.
-- Maintenance: update Sparkle to 2.11.0 and refresh six Linux dependency pins while keeping Rust 1.92.
+## 0.5.3 - 2026-12-21
+
+**Highlights:** Attention cards keep their timers across display changes on Windows and Linux. On macOS, dismissing a queued request now unblocks the waiting CLI, and Sparkle 2.11.0 includes security fixes for update paths and release-note links.
+
 - Fixed (Windows): preserve active attention cards and their original timeout across settings and display changes; keep sticky cards dismissible if the global mouse hook fails, with click-through outside the card. Thanks @SebTardif (#56, #57).
-- Fixed (Windows/Linux): retain running preferences when settings cannot be read or parsed; deleting settings still restores defaults. Thanks @SebTardif (#58).
 - Fixed (Linux): follow monitor geometry changes for decorations and active attention without restarting its timeout. Thanks @SebTardif (#59).
-
+- Fixed (macOS): `nameplate dismiss` now acknowledges queued `--wait` requests even before the app picks them up.
+- Fixed (Linux): a second start no longer deletes the active daemon's command socket, and connect splashes preserve unacknowledged attention cards and their dismissal timers. Thanks @SebTardif (#50, #51).
+- Fixed (Windows/Linux): retain running preferences when settings cannot be read or parsed; deleting settings still restores defaults. Thanks @SebTardif (#58).
+- Maintenance: update Sparkle to 2.11.0 and refresh six Linux dependency pins while keeping Rust 1.92.
 - Maintenance: refresh eleven additional compatible Linux dependency pins, retaining Rust 1.92.
 - Maintenance: update the Windows test SDK to 18.13.0 and its Visual Studio runner to 4.0.2.
 - Maintenance: refresh ten compatible Linux dependencies, including GTK bindings, while retaining Rust 1.92 support.
@@ -17,8 +21,6 @@
 **Highlights:** Update Sparkle with fixes for update installation and release-note handling, plus refreshed Linux and Windows dependencies.
 
 - Maintenance: update Sparkle to 2.10.1, Microsoft.NET.Test.Sdk to 18.12.0, and compatible Rust dependencies while retaining Rust 1.92 and .NET 8 support.
-
-- Fixed (Linux): a second start no longer deletes the active daemon's command socket, and connect splashes preserve unacknowledged attention cards and their dismissal timers. Thanks @SebTardif (#50, #51).
 
 ## 0.5.1 - 2026-10-23
 
