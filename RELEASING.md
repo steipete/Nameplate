@@ -21,13 +21,17 @@ Alternatively, dispatch **Release** on main with `dry_run=false` and `tag=vX.Y.Z
 
 Dispatch **Release** on main with `dry_run=true` (the default) and leave `tag` empty. The workflow checks the current version's dated notes and exact-commit push CI, builds and tests, imports the Developer ID into an ephemeral keychain, signs, notarizes, staples, extracts the archive, verifies metadata and every Mach-O deployment target, and launches the app. It also signs the candidate Sparkle feed with the matching private key and checks the complete artifact inventory and SHA-256 sums.
 
-This path uploads the `verified-release-<commit>` Actions artifact only. It creates no tags, GitHub Releases, appcast commits, or Homebrew PRs. It can verify the current version even when that version has already shipped. The artifact is retained for 14 days.
+This path uploads the `verified-release-<commit>` Actions artifact only. It creates no tags, GitHub Releases, appcast commits, or Homebrew tap commits. It can verify the current version even when that version has already shipped. The artifact is retained for 14 days.
 
 ## Published channels
 
 Nameplate ships an Apple silicon macOS ZIP and DMG, self-contained Windows x64/arm64 ZIPs, and Linux x86_64/arm64 tarballs. Every platform retains both versioned and stable filenames. Linux archives require system GTK4/X11 libraries.
 
-Publication first uploads every file to a draft and downloads them again to compare exact bytes. Only then does it publish the GitHub Release with the dated changelog notes and `SHA256SUMS`. The signed `appcast.xml` is included in the release and committed to main, preserving the feed URL used by existing installations. A Homebrew PR updates the macOS cask and Linux source formula in `steipete/homebrew-tap`; merge that PR to complete the tap handoff.
+Publication first uploads every file to a draft and downloads them again to compare exact bytes. Only then does it publish the GitHub Release with the dated changelog notes and `SHA256SUMS`. The signed `appcast.xml` is included in the release and committed to main, preserving the feed URL used by existing installations.
+
+The workflow commits each changed file directly to `main` in `steipete/homebrew-tap` through the GitHub Contents API. `Casks/nameplate.rb` uses the verified macOS ZIP checksum. `Formula/nameplate.rb` uses the checksum of the Linux source tarball downloaded from the release tag. Both files are checked before either commit. The cask push triggers the tap's `update-cask-api.yml` automatically.
+
+The handoff checks the current blob SHA on each write and reads the file back to verify the result. On a conflict it reloads both files and retries up to twice. It refuses downgrades and skips files whose version and checksum already match. If interrupted between commits, repeating the handoff from the same verified assets will finish the remaining file.
 
 The workflow refuses an existing release, including an existing draft. If a publication step fails, preserve the tag and draft, inspect the failed run and verified artifact, and repair the failed channel deliberately. Do not delete or move tags to restart publication. A failure after GitHub publication can leave the appcast or Homebrew handoff pending; finish those channels from the verified release bytes.
 
@@ -38,7 +42,7 @@ All credentials are repository secrets; do not add them to source or use the log
 - `MACOS_SIGNING_P12`, `MACOS_SIGNING_P12_PASSWORD`: Peter Steinberger's Developer ID Application certificate (team `Y5PE65HELJ`).
 - `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_PRIVATE_KEY_P8`: App Store Connect notarization credentials.
 - `SPARKLE_PRIVATE_KEY`: Nameplate's EdDSA key, matching `.github/release.json` and the app's `SUPublicEDKey`.
-- `HOMEBREW_TAP_TOKEN`: token with contents and pull-request write access to `steipete/homebrew-tap`.
+- `HOMEBREW_TAP_TOKEN` needs Contents read/write on `steipete/homebrew-tap` only.
 
 The workflow token needs contents write to publish the release and update main's appcast; actions read checks the source CI run. No npm package is shipped, so there is no npm token or trusted publisher to configure.
 
