@@ -55,7 +55,7 @@ internal sealed class ConfigStore : IDisposable
 
     private void Reload()
     {
-        Settings = LoadSettings();
+        Settings = SettingsFile.Load(SettingsPath, Settings);
         ReloadIdentity();
     }
 
@@ -63,11 +63,6 @@ internal sealed class ConfigStore : IDisposable
     {
         var fleet = LoadFleet();
         Identity = IdentityResolver.Resolve(host, Settings, FleetFile.Entry(fleet, host));
-    }
-
-    private LocalSettings LoadSettings()
-    {
-        return SettingsFile.Load(SettingsPath, Settings);
     }
 
     private IReadOnlyDictionary<string, FleetEntry> LoadFleet()
@@ -94,15 +89,11 @@ internal sealed class ConfigStore : IDisposable
         watcher.Changed += OnFileChanged;
         watcher.Created += OnFileChanged;
         watcher.Deleted += OnFileChanged;
-        watcher.Renamed += OnFileRenamed;
+        watcher.Renamed += OnFileChanged;
         watchers.Add(watcher);
     }
 
-    private void OnFileChanged(object sender, FileSystemEventArgs args) => ScheduleReload();
-
-    private void OnFileRenamed(object sender, RenamedEventArgs args) => ScheduleReload();
-
-    private void ScheduleReload()
+    private void OnFileChanged(object sender, FileSystemEventArgs args)
     {
         lock (reloadLock)
         {

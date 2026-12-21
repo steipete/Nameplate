@@ -4,7 +4,7 @@ import SwiftUI
 @MainActor
 struct AboutPane: View {
     @ObservedObject var settings: AppSettings
-    weak var updater: UpdaterProviding?
+    weak var updater: UpdaterController?
 
     var body: some View {
         Form {
@@ -32,12 +32,12 @@ struct AboutPane: View {
             }
 
             Section {
-                if let updater = self.updater, updater.isAvailable {
+                if let updater = self.updater, updater.unavailableReason == nil {
                     Toggle(
                         "Automatically download and install updates",
                         isOn: self.autoUpdateBinding)
                     Button("Check for Updates…") {
-                        self.updater?.checkForUpdates(nil)
+                        updater.checkForUpdates()
                     }
                 } else {
                     Text(self.updater?.unavailableReason ?? "Updates unavailable in this build.")
@@ -65,8 +65,7 @@ struct AboutPane: View {
             get: { self.settings.autoUpdateEnabled },
             set: { newValue in
                 self.settings.autoUpdateEnabled = newValue
-                self.updater?.automaticallyChecksForUpdates = newValue
-                self.updater?.automaticallyDownloadsUpdates = newValue
+                self.updater?.setAutomaticUpdates(newValue)
             })
     }
 

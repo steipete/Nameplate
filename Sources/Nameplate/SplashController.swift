@@ -69,7 +69,7 @@ final class SplashController {
             for panel in panels {
                 panel.animator().alphaValue = 0
             }
-        } completionHandler: {
+        } completionHandler: { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self, self.generation == generation else { return }
                 self.dismissImmediately()
@@ -196,8 +196,4 @@ struct SplashView: View {
             }
         }
     }
-}
-
-extension Notification.Name {
-    static let nameplateShowSplash = Notification.Name("nameplateShowSplash")
 }

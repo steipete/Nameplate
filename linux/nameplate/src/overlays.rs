@@ -73,7 +73,7 @@ impl OverlayManager {
     pub fn new(application: &gtk::Application) -> Self {
         Self {
             application: application.clone(),
-            config: config::load(),
+            config: config::load(None),
             decoration_windows: Vec::new(),
             splash_windows: Vec::new(),
             attention_windows: Vec::new(),
@@ -85,7 +85,7 @@ impl OverlayManager {
     }
 
     pub fn reload(&mut self) {
-        let next = config::load_keeping(Some(&self.config.settings));
+        let next = config::load(Some(&self.config.settings));
         if next == self.config {
             return;
         }
@@ -94,7 +94,7 @@ impl OverlayManager {
                 == decoration_appearance(&next.settings);
         self.config = next;
         if appearance_unchanged {
-            self.reconcile_enabled_layers(true);
+            self.reconcile_enabled_layers();
         } else {
             self.replace_decorations(true);
         }
@@ -116,10 +116,10 @@ impl OverlayManager {
         }
     }
 
-    fn reconcile_enabled_layers(&mut self, animate: bool) {
+    fn reconcile_enabled_layers(&mut self) {
         for decoration in &self.decoration_windows {
             let visible = decoration.layer.is_enabled(&self.config.settings);
-            set_decoration_visibility(decoration, visible, animate);
+            set_decoration_visibility(decoration, visible);
         }
     }
 
@@ -131,7 +131,7 @@ impl OverlayManager {
         animate: bool,
     ) {
         let should_animate = visible && animate && animations_enabled();
-        let window = make_window(
+        let (window, _) = make_window(
             &self.application,
             monitor,
             layer.draw_layer(),
@@ -165,8 +165,7 @@ impl OverlayManager {
         self.last_splash = Some(Instant::now());
         close_all(&mut self.splash_windows);
         let hold = self.config.settings.splash_duration.clamp(0.5, 10.0);
-        let reduce_motion =
-            gtk::Settings::default().is_some_and(|settings| !settings.is_gtk_enable_animations());
+        let reduce_motion = !animations_enabled();
         let animation = Rc::new(Cell::new(SplashAnimation {
             elapsed: 0.0,
             hold,
@@ -175,7 +174,7 @@ impl OverlayManager {
         let mut windows = Vec::new();
         let mut areas = Vec::new();
         for monitor in monitors() {
-            let (window, area) = make_window_with_area(
+            let (window, area) = make_window(
                 &self.application,
                 &monitor,
                 DrawLayer::Splash {
@@ -241,7 +240,7 @@ impl OverlayManager {
         let mut windows = Vec::new();
         let mut pulse_areas = Vec::new();
         for monitor in &displays {
-            let (window, area) = make_window_with_area(
+            let (window, area) = make_window(
                 &self.application,
                 monitor,
                 DrawLayer::AttentionFrame {
@@ -257,7 +256,7 @@ impl OverlayManager {
         }
 
         if let Some(monitor) = displays.first() {
-            let (window, _) = make_window_with_area(
+            let (window, _) = make_window(
                 &self.application,
                 monitor,
                 DrawLayer::AttentionCard {
@@ -383,7 +382,7 @@ fn animations_enabled() -> bool {
     gtk::Settings::default().is_none_or(|settings| settings.is_gtk_enable_animations())
 }
 
-fn set_decoration_visibility(decoration: &DecorationWindow, visible: bool, animate: bool) {
+fn set_decoration_visibility(decoration: &DecorationWindow, visible: bool) {
     let target_opacity = if visible { 1.0 } else { 0.0 };
     decoration
         .animation_generation
@@ -391,7 +390,7 @@ fn set_decoration_visibility(decoration: &DecorationWindow, visible: bool, anima
     if (decoration.window.opacity() - target_opacity).abs() < f64::EPSILON {
         return;
     }
-    if animate && animations_enabled() {
+    if animations_enabled() {
         animate_decoration(decoration, target_opacity, false);
     } else {
         decoration.window.set_opacity(target_opacity);
@@ -449,25 +448,6 @@ fn monitors() -> Vec<gtk::gdk::Monitor> {
 }
 
 fn make_window(
-    application: &gtk::Application,
-    monitor: &gtk::gdk::Monitor,
-    layer: DrawLayer,
-    identity: &Identity,
-    settings: &Settings,
-    initial_opacity: f64,
-) -> gtk::Window {
-    make_window_with_area(
-        application,
-        monitor,
-        layer,
-        identity,
-        settings,
-        initial_opacity,
-    )
-    .0
-}
-
-fn make_window_with_area(
     application: &gtk::Application,
     monitor: &gtk::gdk::Monitor,
     layer: DrawLayer,

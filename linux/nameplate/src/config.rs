@@ -1,7 +1,7 @@
 use crate::Event;
 use gtk::gio;
 use gtk::prelude::*;
-use nameplate_core::{Fleet, FleetEntry, Identity, Settings};
+use nameplate_core::{Identity, Settings};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
@@ -20,15 +20,11 @@ pub fn config_dir() -> PathBuf {
         .join("nameplate")
 }
 
-pub fn load() -> LoadedConfig {
-    load_keeping(None)
-}
-
-pub fn load_keeping(previous: Option<&Settings>) -> LoadedConfig {
+pub fn load(previous: Option<&Settings>) -> LoadedConfig {
     let directory = config_dir();
     let settings = read_settings(&directory.join("settings.json"), previous);
     let host = nameplate_core::current_hostname();
-    let fleet: Option<Fleet> = fs::read(directory.join("fleet.json"))
+    let fleet = fs::read(directory.join("fleet.json"))
         .ok()
         .and_then(|data| match nameplate_core::parse_fleet(&data) {
             Ok(fleet) => Some(fleet),
@@ -37,7 +33,7 @@ pub fn load_keeping(previous: Option<&Settings>) -> LoadedConfig {
                 None
             }
         });
-    let fleet_entry: Option<&FleetEntry> = fleet
+    let fleet_entry = fleet
         .as_ref()
         .and_then(|entries| entries.get(&nameplate_core::short_hostname(&host)));
     let identity = nameplate_core::resolve_identity(&host, &settings, fleet_entry);

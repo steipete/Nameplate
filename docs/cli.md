@@ -55,7 +55,7 @@ nameplate dismiss
 | `3` | Nameplate dismissed the alert without a click. |
 | `4` | The wait timed out, the request expired, or a newer state superseded it. |
 
-Concurrent alerts queue in order. `nameplate dismiss` clears active and queued alerts without quitting the app. The CLI starts Nameplate when needed.
+Concurrent alerts queue in order. `nameplate dismiss` clears active and queued alerts without quitting the app. Each dismissed `--wait` command exits with code `3`, including requests the app has yet to read. The CLI starts Nameplate when needed.
 
 ## macOS scripting hooks
 
