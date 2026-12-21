@@ -2,6 +2,8 @@
 
 ## 0.5.4 - Unreleased
 
+- Maintenance: update the Homebrew cask and Linux formula directly after publication so releases can finish with a Contents-only tap token.
+
 ## 0.5.3 - 2026-12-21
 
 **Highlights:** Attention cards keep their timers across display changes on Windows and Linux. On macOS, dismissing a queued request now unblocks the waiting CLI, and Sparkle 2.11.0 includes security fixes for update paths and release-note links.
