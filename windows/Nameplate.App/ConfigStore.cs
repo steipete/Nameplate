@@ -12,13 +12,19 @@ internal sealed class ConfigStore : IDisposable
     private readonly object reloadLock = new();
     private Timer? reloadTimer;
 
-    public ConfigStore()
+    public ConfigStore() : this(
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config", "nameplate", "fleet.json"),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Nameplate", "settings.json"))
     {
-        FleetPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config", "nameplate", "fleet.json");
-        SettingsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Nameplate", "settings.json");
-        Reload();
         Watch(FleetPath);
         Watch(SettingsPath);
+    }
+
+    internal ConfigStore(string fleetPath, string settingsPath)
+    {
+        FleetPath = fleetPath;
+        SettingsPath = settingsPath;
+        Reload();
     }
 
     public event EventHandler? Changed;
@@ -53,7 +59,7 @@ internal sealed class ConfigStore : IDisposable
         reloadTimer?.Dispose();
     }
 
-    private void Reload()
+    internal void Reload()
     {
         Settings = SettingsFile.Load(SettingsPath, Settings);
         ReloadIdentity();
