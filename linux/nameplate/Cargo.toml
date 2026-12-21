@@ -14,7 +14,6 @@ cairo-rs = "0.22"
 gtk = { package = "gtk4", version = "0.11" }
 libc = "0.2"
 nameplate-core = { path = "../nameplate-core" }
-serde.workspace = true
 serde_json.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
