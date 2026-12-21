@@ -250,6 +250,23 @@ struct AttentionRequestTests {
         #expect(AttentionDismissal.read(from: url)?.createdAt == cutoff)
     }
 
+    @Test func dismissalAcknowledgesQueuedWaitersOnce() throws {
+        let directory = self.temporaryDirectory()
+        let id = UUID().uuidString
+        defer {
+            AttentionAck.remove(matching: id)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let cutoff = Date()
+        try AttentionRequest(id: id, message: "waiting", createdAt: cutoff).writeQueued(to: directory)
+
+        AttentionRequest.discardAll(upTo: cutoff, from: directory, legacyURL: nil)
+        #expect(AttentionAck.consume(matching: id)?.outcome == .autoDismissed)
+        AttentionRequest.discardAll(upTo: cutoff, from: directory, legacyURL: nil)
+        #expect(AttentionAck.consume(matching: id) == nil)
+        #expect(AttentionRequest.consumeAll(from: directory, legacyURL: nil).isEmpty)
+    }
+
     @Test func dismissalPreservesRequestsCreatedAfterItsCutoff() throws {
         let root = self.temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }

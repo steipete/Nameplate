@@ -2,6 +2,7 @@
 
 ## 0.5.3 - Unreleased
 
+- Fixed (macOS): `nameplate dismiss` now acknowledges queued `--wait` requests even before the app picks them up.
 - Maintenance: update Sparkle to 2.11.0 and refresh six Linux dependency pins while keeping Rust 1.92.
 - Fixed (Windows): preserve active attention cards and their original timeout across settings and display changes; keep sticky cards dismissible if the global mouse hook fails, with click-through outside the card. Thanks @SebTardif (#56, #57).
 - Fixed (Windows/Linux): retain running preferences when settings cannot be read or parsed; deleting settings still restores defaults. Thanks @SebTardif (#58).

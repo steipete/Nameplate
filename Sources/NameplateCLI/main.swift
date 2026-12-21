@@ -3,18 +3,10 @@ import Foundation
 import NameplateCore
 import notify
 
-// nameplate CLI — poke the running Nameplate app from scripts and agents.
-//
-//   nameplate attention <message> [--title <t>] [--duration <s>] [--color <hex>]
-//                                [--wait] [--timeout <s>]
-//   nameplate splash
-//   nameplate settings
-//   nameplate dismiss
-
 let bundleID = "com.steipete.nameplate"
 
 func fail(_ message: String) -> Never {
-    FileHandle.standardError.write(Data((message + "\n").utf8))
+    writeToStandardError(message)
     exit(1)
 }
 
@@ -191,13 +183,8 @@ case "attention":
         }
     }
 
-case "splash":
-    let coldLaunched = ensureAppRunning()
-    post("com.steipete.nameplate.splash", retryAfterColdLaunch: coldLaunched)
-
-case "settings":
-    let coldLaunched = ensureAppRunning()
-    post("com.steipete.nameplate.settings", retryAfterColdLaunch: coldLaunched)
+case "splash", "settings":
+    post("\(bundleID).\(command)", retryAfterColdLaunch: ensureAppRunning())
 
 case "dismiss":
     let cutoff = Date()
@@ -207,6 +194,7 @@ case "dismiss":
         fail("could not write attention dismissal: \(error.localizedDescription)")
     }
     AttentionRequest.discardAll(upTo: cutoff)
+    notify_post(AttentionAck.notificationName)
     notify_post(AttentionDismissal.notificationName)
 
 case "--help", "-h", "help":

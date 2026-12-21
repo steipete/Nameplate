@@ -118,12 +118,7 @@ final class OverlayController {
 
     private func shouldShow(on screen: NSScreen) -> Bool {
         guard self.settings.overlaysEnabled, self.anyLayerEnabled else { return false }
-        switch self.settings.visibilityMode {
-        case .always:
-            return true
-        case .remoteOnly:
-            return RemoteViewMonitor.isVirtual(screen: screen) || self.remoteMonitor.screenSharingActive
-        }
+        return self.remoteMonitor.allowsDecoration(on: screen, mode: self.settings.visibilityMode)
     }
 
     func rebuildPanels() {

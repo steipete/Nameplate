@@ -73,7 +73,7 @@ final class AttentionController {
     }
 
     private func syncFrames(validatePresentation: Bool) {
-        guard !self.borderPanels.isEmpty || self.cardPanel != nil else { return }
+        guard self.isActive else { return }
         let screens = NSScreen.screens
         for (index, panel) in self.borderPanels.enumerated() where index < screens.count {
             if panel.frame != screens[index].frame {
@@ -85,15 +85,7 @@ final class AttentionController {
             var size = card.frame.size
             size.width = min(size.width, visible.width - 40)
             size.height = min(size.height, visible.height - 40)
-            let y = max(visible.minY + 20, visible.maxY - size.height - 90)
-            card.setFrame(
-                NSRect(
-                    x: max(visible.minX + 20, visible.midX - size.width / 2),
-                    y: y,
-                    width: size.width,
-                    height: size.height),
-                display: true)
-            card.orderFrontRegardless()
+            Self.place(card, size: size, in: visible)
             if validatePresentation {
                 self.validateCardPresentation(card)
             }
@@ -103,12 +95,21 @@ final class AttentionController {
         }
     }
 
+    private static func place(_ panel: NSPanel, size: NSSize, in visible: NSRect) {
+        let frame = NSRect(
+            x: max(visible.minX + 20, visible.midX - size.width / 2),
+            y: max(visible.minY + 20, visible.maxY - size.height - 90),
+            width: size.width,
+            height: size.height)
+        panel.setFrame(frame, display: true)
+        panel.orderFrontRegardless()
+    }
+
     func show(_ request: AttentionRequest, onDismiss: (@MainActor () -> Void)? = nil) {
         if self.activeRequestID != nil {
             self.acknowledge(.superseded)
         }
         self.resetPresentation()
-        self.onDismiss = nil
         self.generation += 1
         let generation = self.generation
         self.onDismiss = onDismiss
@@ -147,15 +148,7 @@ final class AttentionController {
             }
             hosting.sizingOptions = []
             panel.contentViewController = hosting
-            let y = max(visible.minY + 20, visible.maxY - size.height - 90)
-            panel.setFrame(
-                NSRect(
-                    x: max(visible.minX + 20, visible.midX - size.width / 2),
-                    y: y,
-                    width: size.width,
-                    height: size.height),
-                display: true)
-            panel.orderFrontRegardless()
+            Self.place(panel, size: size, in: visible)
             self.cardPanel = panel
             self.startClickMonitoring(generation: generation)
             // Ordering and SwiftUI's first render finish on the next main-loop turn.
@@ -189,7 +182,7 @@ final class AttentionController {
             for panel in panels {
                 panel.animator().alphaValue = 0
             }
-        } completionHandler: {
+        } completionHandler: { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self, self.generation == generation else { return }
                 self.finishImmediately()

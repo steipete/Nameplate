@@ -1,8 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
-using System.Reflection;
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
@@ -20,6 +18,22 @@ internal static class MaintenanceEvidence
     {
         if (SynchronizationContext.Current is not DispatcherSynchronizationContext)
             throw new InvalidOperationException("Runtime evidence needs the WPF dispatcher context.");
+        var directory = Directory.CreateTempSubdirectory("nameplate-settings-");
+        try
+        {
+            using var config = new ConfigStore(
+                Path.Combine(directory.FullName, "fleet.json"),
+                Path.Combine(directory.FullName, "settings.json"));
+            RunChecks(output, config);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    private static void RunChecks(string output, ConfigStore config)
+    {
         var results = new Dictionary<string, bool>();
         void Check(string name, bool value, bool expected = true)
         {
@@ -27,26 +41,19 @@ internal static class MaintenanceEvidence
             if (value != expected) throw new InvalidOperationException($"{name}: expected {expected}, got {value}");
         }
         var screen = Forms.Screen.PrimaryScreen!;
-        var config = (ConfigStore)RuntimeHelpers.GetUninitializedObject(typeof(ConfigStore));
-        var settings = new LocalSettings { Name = "Synthetic evidence", Color = "#1D9E75", Layers = new() { FrameEnabled = false, TagEnabled = false } };
-        void Set(string property, object value) => typeof(ConfigStore).GetField($"<{property}>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(config, value);
-        Set("Settings", settings);
-        Set("Identity", new MachineIdentity("Synthetic evidence", "#1D9E75", "★"));
-        var settingsProbe = Directory.CreateTempSubdirectory("nameplate-settings-");
-        try
+        var settings = new LocalSettings
         {
-            var path = Path.Combine(settingsProbe.FullName, "settings.json");
-            Set("SettingsPath", path);
-            var load = typeof(ConfigStore).GetMethod("LoadSettings", BindingFlags.Instance | BindingFlags.NonPublic)!;
-            File.WriteAllText(path, "{");
-            Check("malformed_settings_retained", ((LocalSettings)load.Invoke(config, null)!).Name == settings.Name);
-            File.Delete(path);
-            Check("missing_settings_reset", ((LocalSettings)load.Invoke(config, null)!).Name is null);
-        }
-        finally
-        {
-            settingsProbe.Delete(recursive: true);
-        }
+            Name = "Synthetic evidence", Color = "#1D9E75", Glyph = "★",
+            Layers = new() { FrameEnabled = false, TagEnabled = false },
+        };
+        config.Save(settings);
+        File.WriteAllText(config.SettingsPath, "{");
+        config.Reload();
+        Check("malformed_settings_retained", config.Settings == settings);
+        File.Delete(config.SettingsPath);
+        config.Reload();
+        Check("missing_settings_reset", config.Settings == new LocalSettings());
+        config.Save(settings);
 
         var backdropClicks = 0;
         var backdrop = new Window { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, Background = new SolidColorBrush(Color.FromRgb(15, 20, 26)), Topmost = false };
@@ -54,7 +61,7 @@ internal static class MaintenanceEvidence
         backdrop.Show();
         NativeMethods.PositionWindow(new WindowInteropHelper(backdrop).Handle, screen.Bounds);
         Pump(300);
-        List<AttentionWindow> Windows(OverlayManager manager) => (List<AttentionWindow>)typeof(OverlayManager).GetField("attentionWindows", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(manager)!;
+        static bool HasAttention() => Application.Current.Windows.OfType<AttentionWindow>().Any();
         OverlayManager Manager(bool failHook) => new(config,
             failHook ? _ => throw new Win32Exception("Synthetic hook failure") : null);
         using (var manager = Manager(true))
@@ -69,27 +76,27 @@ internal static class MaintenanceEvidence
             Check("fallback_outside_forwards", WindowFromPoint(corner) == backdropHandle);
             Click(center);
             Pump(250);
-            Check("fallback_card_dismisses", Windows(manager).Count == 0);
+            Check("fallback_card_dismisses", !HasAttention());
             var elapsed = Stopwatch.StartNew();
             manager.ShowAttention(new AttentionRequest { Message = "Synthetic timed attention", Duration = 4 });
             Pump(1500);
-            Set("Settings", settings with { Layers = settings.Layers with { TagEnabled = true } });
+            config.Save(settings with { Layers = settings.Layers with { TagEnabled = true } });
             manager.Rebuild(animate: false);
             Pump(250);
             Capture("attention-after-rebuild.png");
-            Check("attention_survives_rebuild", Windows(manager).Count > 0);
+            Check("attention_survives_rebuild", HasAttention());
             Pump(Math.Max(1, 4300 - (int)elapsed.ElapsedMilliseconds));
             Check("timeout_comparison_window", elapsed.ElapsedMilliseconds < 5300);
-            Check("original_timeout_expires", Windows(manager).Count == 0);
+            Check("original_timeout_expires", !HasAttention());
         }
-        Set("Settings", settings);
+        config.Save(settings);
         {
             using var manager = Manager(false);
             manager.ShowAttention(new AttentionRequest { Message = "Synthetic global click forwarding" });
             Pump(250);
             Click(new NativePoint(screen.Bounds.Left + 30, screen.Bounds.Top + 30));
             Pump(250);
-            Check("global_click_dismisses", Windows(manager).Count == 0);
+            Check("global_click_dismisses", !HasAttention());
             Check("global_click_forwarded", backdropClicks > 0);
         }
         backdrop.Close();

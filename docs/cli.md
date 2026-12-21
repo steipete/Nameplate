@@ -1,11 +1,13 @@
 # CLI reference
 
-Nameplate's installed executable is both the desktop app and its command-line client. Homebrew links the macOS helper from inside `Nameplate.app`; Windows and Linux use the same executable that runs the tray app or overlay daemon.
+Homebrew links the macOS helper from inside `Nameplate.app`. On Windows and Linux, run commands with the tray app or overlay daemon executable.
 
-For a direct macOS app install, link the bundled helper into a directory on `PATH`:
+For a direct macOS app install, run `/Applications/Nameplate.app/Contents/Helpers/nameplate` directly or link it into `~/bin`. To use the short command in future shells, also add the last line to your shell profile if `~/bin` is missing from `PATH`.
 
 ```sh
+mkdir -p ~/bin
 ln -s /Applications/Nameplate.app/Contents/Helpers/nameplate ~/bin/nameplate
+export PATH="$HOME/bin:$PATH"
 ```
 
 ## Platform support
@@ -55,7 +57,7 @@ nameplate dismiss
 | `3` | Nameplate dismissed the alert without a click. |
 | `4` | The wait timed out, the request expired, or a newer state superseded it. |
 
-Concurrent alerts queue in order. `nameplate dismiss` clears active and queued alerts without quitting the app. The CLI starts Nameplate when needed.
+Concurrent alerts queue in order. `nameplate dismiss` clears active and queued alerts without quitting the app. Each dismissed `--wait` command exits with code `3`, including requests the app has yet to read. The CLI starts Nameplate when needed.
 
 ## macOS scripting hooks
 

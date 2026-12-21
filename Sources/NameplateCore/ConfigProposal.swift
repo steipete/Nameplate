@@ -23,25 +23,6 @@ public struct ConfigProposal: Equatable, Sendable {
     public var splashDuration: Double?
 
     public init?(url: URL) {
-        self.name = nil
-        self.glyph = nil
-        self.colorHex = nil
-        self.frameThickness = nil
-        self.frameOpacity = nil
-        self.cornerRadius = nil
-        self.roundTopLeft = nil
-        self.roundTopRight = nil
-        self.roundBottomLeft = nil
-        self.roundBottomRight = nil
-        self.tagCorner = nil
-        self.tagHorizontalOffset = nil
-        self.tagVerticalOffset = nil
-        self.watermarkOpacity = nil
-        self.frameEnabled = nil
-        self.tagEnabled = nil
-        self.watermarkEnabled = nil
-        self.splashDuration = nil
-
         guard url.scheme?.lowercased() == "nameplate", url.host()?.lowercased() == "config",
               let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
         else { return nil }
@@ -51,63 +32,46 @@ public struct ConfigProposal: Equatable, Sendable {
             guard let value = item.value else { continue }
             switch item.name {
             case "name":
-                recognizedParameter = true
                 let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
                 self.name = String(trimmed.prefix(64))
             case "glyph":
-                recognizedParameter = true
                 self.glyph = String(value.prefix(4))
             case "color":
-                recognizedParameter = true
                 self.colorHex = ColorHex.normalize(value)
             case "frameThickness":
-                recognizedParameter = true
                 self.frameThickness = Self.number(value, clampedTo: 1...20)
             case "frameOpacity":
-                recognizedParameter = true
                 self.frameOpacity = Self.number(value, clampedTo: 0.1...1)
             case "cornerRadius":
-                recognizedParameter = true
                 self.cornerRadius = Self.number(value, clampedTo: 0...60)
             case "roundTopLeft":
-                recognizedParameter = true
                 self.roundTopLeft = Self.boolean(value)
             case "roundTopRight":
-                recognizedParameter = true
                 self.roundTopRight = Self.boolean(value)
             case "roundBottomLeft":
-                recognizedParameter = true
                 self.roundBottomLeft = Self.boolean(value)
             case "roundBottomRight":
-                recognizedParameter = true
                 self.roundBottomRight = Self.boolean(value)
             case "tagCorner":
-                recognizedParameter = true
                 self.tagCorner = TagPosition(rawValue: value)
             case "tagHorizontalOffset":
-                recognizedParameter = true
-                self.tagHorizontalOffset = Self.offset(value)
+                self.tagHorizontalOffset = Self.finiteNumber(value)
             case "tagVerticalOffset":
-                recognizedParameter = true
-                self.tagVerticalOffset = Self.offset(value)
+                self.tagVerticalOffset = Self.finiteNumber(value)
             case "watermarkOpacity":
-                recognizedParameter = true
                 self.watermarkOpacity = Self.number(value, clampedTo: 0...0.5)
             case "frameEnabled":
-                recognizedParameter = true
                 self.frameEnabled = Self.boolean(value)
             case "tagEnabled":
-                recognizedParameter = true
                 self.tagEnabled = Self.boolean(value)
             case "watermarkEnabled":
-                recognizedParameter = true
                 self.watermarkEnabled = Self.boolean(value)
             case "splashDuration":
-                recognizedParameter = true
                 self.splashDuration = Self.number(value, clampedTo: 0.5...10)
             default:
-                break
+                continue
             }
+            recognizedParameter = true
         }
         guard recognizedParameter else { return nil }
     }
@@ -162,13 +126,13 @@ public struct ConfigProposal: Equatable, Sendable {
         return items
     }
 
-    private static func offset(_ text: String) -> Double? {
+    private static func finiteNumber(_ text: String) -> Double? {
         guard let value = Double(text), value.isFinite else { return nil }
         return value
     }
 
     private static func number(_ text: String, clampedTo range: ClosedRange<Double>) -> Double? {
-        guard let value = Double(text), value.isFinite else { return nil }
+        guard let value = self.finiteNumber(text) else { return nil }
         return min(max(value, range.lowerBound), range.upperBound)
     }
 
