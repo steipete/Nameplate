@@ -103,23 +103,9 @@ public struct AttentionRequest: Codable, Equatable, Sendable {
         legacyURL: URL? = legacyHandoffURL,
         now: Date = Date()) -> DrainResult
     {
-        var urls: [URL] = []
-        if let legacyURL {
-            urls.append(legacyURL)
-        }
-        let queued = ((try? FileManager.default.contentsOfDirectory(
-            at: directory,
-            includingPropertiesForKeys: nil)) ?? [])
-            .filter {
-                $0.pathExtension == "json"
-                    && $0.lastPathComponent.hasPrefix("attention-")
-            }
-            .sorted { $0.lastPathComponent < $1.lastPathComponent }
-        urls.append(contentsOf: queued)
-
         var pending: [AttentionRequest] = []
         var expired: [AttentionRequest] = []
-        for url in urls {
+        for url in self.requestURLs(in: directory, legacyURL: legacyURL) {
             guard let request = self.readAndRemove(from: url) else { continue }
             if request.isFresh(at: now) {
                 pending.append(request)
@@ -138,14 +124,31 @@ public struct AttentionRequest: Codable, Equatable, Sendable {
         self.drainAll(from: directory, legacyURL: legacyURL, now: now).pending
     }
 
-    private static func readAndRemove(from url: URL) -> AttentionRequest? {
+    private static func requestURLs(in directory: URL, legacyURL: URL?) -> [URL] {
+        let files = (try? FileManager.default.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: nil)) ?? []
+        let queued = files.filter {
+            $0.pathExtension == "json" && $0.lastPathComponent.hasPrefix("attention-")
+        }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+        return [legacyURL].compactMap { $0 } + queued
+    }
+
+    private static func readAndRemove(from url: URL, upTo cutoff: Date? = nil) -> AttentionRequest? {
         guard let data = try? Data(contentsOf: url) else { return nil }
-        let modificationDate = try? url.resourceValues(forKeys: [.contentModificationDateKey])
-            .contentModificationDate
-        try? FileManager.default.removeItem(at: url)
-        guard var request = try? JSONDecoder().decode(AttentionRequest.self, from: data) else { return nil }
-        request.createdAt = request.createdAt ?? modificationDate
-        return request
+        var request = try? JSONDecoder().decode(AttentionRequest.self, from: data)
+        if request?.createdAt == nil {
+            request?.createdAt = try? url.resourceValues(forKeys: [.contentModificationDateKey])
+                .contentModificationDate
+        }
+        if let cutoff, request?.wasCreated(after: cutoff) == true { return nil }
+
+        // The app and the dismiss command can read the same file. Only the remover owns it.
+        do {
+            try FileManager.default.removeItem(at: url)
+            return request
+        } catch {
+            return nil
+        }
     }
 
     public static func discardAll(
@@ -153,30 +156,14 @@ public struct AttentionRequest: Codable, Equatable, Sendable {
         from directory: URL = AttentionRequest.handoffDirectory,
         legacyURL: URL? = AttentionRequest.legacyHandoffURL)
     {
-        if let legacyURL {
-            self.discard(from: legacyURL, upTo: cutoff)
-        }
-        let urls = (try? FileManager.default.contentsOfDirectory(
-            at: directory,
-            includingPropertiesForKeys: nil)) ?? []
-        for url in urls where url.pathExtension == "json"
-            && url.lastPathComponent.hasPrefix("attention-")
-        {
-            self.discard(from: url, upTo: cutoff)
-        }
-    }
-
-    private static func discard(from url: URL, upTo cutoff: Date) {
-        guard let data = try? Data(contentsOf: url) else { return }
-        let modificationDate = try? url.resourceValues(forKeys: [.contentModificationDateKey])
-            .contentModificationDate
-        if var request = try? JSONDecoder().decode(AttentionRequest.self, from: data) {
-            request.createdAt = request.createdAt ?? modificationDate
-            if request.wasCreated(after: cutoff) {
-                return
+        for url in self.requestURLs(in: directory, legacyURL: legacyURL) {
+            guard let id = self.readAndRemove(from: url, upTo: cutoff)?.id else { continue }
+            do {
+                try AttentionAck(id: id, outcome: .autoDismissed).write()
+            } catch {
+                NSLog("Nameplate: writing attention acknowledgment failed: \(error)")
             }
         }
-        try? FileManager.default.removeItem(at: url)
     }
 }
 

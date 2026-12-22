@@ -1,5 +1,3 @@
-import SwiftUI
-
 enum SettingsTab: String, Hashable, CaseIterable {
     case identity, layers, splash, general, about
 
@@ -12,9 +10,4 @@ enum SettingsTab: String, Hashable, CaseIterable {
         case .about: "About"
         }
     }
-}
-
-extension Notification.Name {
-    static let nameplateOpenSettings = Notification.Name("nameplateOpenSettings")
-    static let nameplateSelectSettingsTab = Notification.Name("nameplateSelectSettingsTab")
 }

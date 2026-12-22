@@ -61,7 +61,7 @@ All fields are optional, and edits apply live. macOS also accepts `location`; pl
 
 ## CLI and automation
 
-The installed executable handles both the app and its commands:
+Homebrew links the bundled macOS CLI. For a direct install, [link the helper](docs/cli.md) first. Windows and Linux use the same executable for both the app and its commands.
 
 ```sh
 nameplate attention "Need approval before release" --title "Agent needs attention"

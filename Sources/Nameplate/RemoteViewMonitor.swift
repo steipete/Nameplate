@@ -7,7 +7,7 @@ import NameplateCore
 @MainActor
 final class RemoteViewMonitor {
     var onChange: (() -> Void)?
-    private(set) var screenSharingActive = false
+    private var screenSharingActive = false
     private var timer: Timer?
     private var pollGeneration = 0
 
@@ -21,8 +21,8 @@ final class RemoteViewMonitor {
             isBuiltin: CGDisplayIsBuiltin(displayID) != 0)
     }
 
-    static func anyVirtualScreen() -> Bool {
-        NSScreen.screens.contains { self.isVirtual(screen: $0) }
+    func allowsDecoration(on screen: NSScreen, mode: DecorationVisibility) -> Bool {
+        mode == .always || self.screenSharingActive || Self.isVirtual(screen: screen)
     }
 
     func setPollingEnabled(_ enabled: Bool) {

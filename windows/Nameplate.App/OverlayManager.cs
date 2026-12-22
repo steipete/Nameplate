@@ -20,8 +20,13 @@ internal sealed class OverlayManager : IDisposable
     private MachineIdentity? renderedIdentity;
     private LayerSettings? renderedSettings;
     private string[] renderedScreens = [];
-    private GlobalMouseMonitor? attentionClickMonitor;
+    private IDisposable? attentionClickMonitor;
+    private readonly Func<Action, IDisposable> createClickMonitor;
     private int attentionGeneration;
+    private AttentionRequest? activeAttention;
+    private MachineIdentity? attentionIdentity;
+    private long? attentionExpiresAt;
+    private bool attentionCardFallback;
 
     private enum DecorationLayer
     {
@@ -32,9 +37,10 @@ internal sealed class OverlayManager : IDisposable
 
     private sealed record DecorationWindow(DecorationLayer Layer, string ScreenKey, OverlayWindow Window);
 
-    public OverlayManager(ConfigStore config)
+    public OverlayManager(ConfigStore config, Func<Action, IDisposable>? createClickMonitor = null)
     {
         this.config = config;
+        this.createClickMonitor = createClickMonitor ?? (callback => new GlobalMouseMonitor(callback));
         Rebuild(animate: false, force: true);
     }
 
@@ -65,7 +71,6 @@ internal sealed class OverlayManager : IDisposable
         }
 
         CloseWindows(splashWindows);
-        CloseAttention();
         if (force || appearanceChanged || screensChanged)
         {
             ReplaceDecorations(screens, identity, settings, animate);
@@ -78,6 +83,17 @@ internal sealed class OverlayManager : IDisposable
         renderedIdentity = identity;
         renderedSettings = settings;
         renderedScreens = screenKeys;
+        if (activeAttention is not null && attentionExpiresAt <= Environment.TickCount64)
+            CloseAttention();
+        if (activeAttention is not null) AttentionRebuild.Apply(
+            screensChanged,
+            attentionWindows,
+            screens,
+            (window, screen) => window.PlaceOn(screen),
+            window => window.Close(),
+            CreateAttentionWindow);
+        // Decoration windows are also topmost. Raise the card after they are rebuilt.
+        RaiseAttention();
     }
 
     public void ShowSplash()
@@ -99,22 +115,21 @@ internal sealed class OverlayManager : IDisposable
         CloseAttention();
         var generation = ++attentionGeneration;
         var normalized = ColorHex.Normalize(request.Color) ?? config.Identity.ColorHex;
-        var accent = Brush(normalized);
         var identity = config.Identity with { ColorHex = normalized };
         // No duration = sticky until the next mouse click anywhere.
         TimeSpan? duration = request.Duration is double seconds
             ? TimeSpan.FromSeconds(Math.Clamp(seconds, 1, 3600))
             : null;
+        activeAttention = request;
+        attentionIdentity = identity;
+        attentionExpiresAt = duration is TimeSpan timeout
+            ? Environment.TickCount64 + (long)timeout.TotalMilliseconds
+            : null;
         foreach (var screen in Forms.Screen.AllScreens)
-        {
-            var window = new AttentionWindow(screen, accent, identity, request);
-            window.DismissRequested += OnAttentionDismissRequested;
-            attentionWindows.Add(window);
-            _ = window.ShowForAsync(duration);
-        }
+            attentionWindows.Add(CreateAttentionWindow(screen));
         try
         {
-            attentionClickMonitor = new GlobalMouseMonitor(() =>
+            attentionClickMonitor = createClickMonitor(() =>
             {
                 _ = Application.Current.Dispatcher.BeginInvoke(() => DismissAttention(generation));
             });
@@ -122,7 +137,24 @@ internal sealed class OverlayManager : IDisposable
         catch (Win32Exception error)
         {
             Console.Error.WriteLine($"Nameplate: global click monitoring unavailable: {error.Message}");
+            if (duration is null)
+            {
+                attentionCardFallback = true;
+                foreach (var window in attentionWindows) window.AcceptCardClickToDismiss();
+            }
         }
+    }
+
+    private AttentionWindow CreateAttentionWindow(Forms.Screen screen)
+    {
+        var window = new AttentionWindow(screen, Brush(attentionIdentity!.ColorHex), attentionIdentity, activeAttention!);
+        window.DismissRequested += OnAttentionDismissRequested;
+        TimeSpan? remaining = attentionExpiresAt is long deadline
+            ? TimeSpan.FromMilliseconds(Math.Max(1, deadline - Environment.TickCount64))
+            : null;
+        _ = window.ShowForAsync(remaining);
+        if (attentionCardFallback) window.AcceptCardClickToDismiss();
+        return window;
     }
 
     private static SolidColorBrush Brush(string hex)
@@ -157,7 +189,19 @@ internal sealed class OverlayManager : IDisposable
     {
         attentionClickMonitor?.Dispose();
         attentionClickMonitor = null;
+        activeAttention = null;
+        attentionIdentity = null;
+        attentionExpiresAt = null;
+        attentionCardFallback = false;
         CloseWindows(attentionWindows);
+    }
+
+    private void RaiseAttention()
+    {
+        foreach (var window in attentionWindows)
+        {
+            window.BringToFront();
+        }
     }
 
     private void ReplaceDecorations(

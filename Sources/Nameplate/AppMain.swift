@@ -18,15 +18,12 @@ enum NameplateMain {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private var settings: AppSettings?
     private var services: AppServices?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
 
-        let settings = AppSettings()
-        let services = AppServices(settings: settings)
-        self.settings = settings
+        let services = AppServices(settings: AppSettings())
         self.services = services
         services.start()
         services.showSplash()

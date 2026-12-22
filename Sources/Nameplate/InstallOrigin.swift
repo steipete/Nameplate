@@ -14,7 +14,7 @@ enum InstallOrigin {
         fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
     ) -> Bool {
         let path = appBundleURL.path
-        if path.contains("/Caskroom/") || path.contains("/Homebrew/Caskroom/") {
+        if path.contains("/Caskroom/") {
             return true
         }
         guard appBundleURL.standardizedFileURL == Self.defaultApplicationURL else {

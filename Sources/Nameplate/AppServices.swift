@@ -15,7 +15,7 @@ final class AppServices {
     private var monitor: ConnectionMonitor?
     private var statusItem: StatusItemController?
     private var settingsWindow: SettingsWindowController?
-    private(set) var updater: UpdaterProviding?
+    private(set) var updater: UpdaterController?
     private let remoteMonitor = RemoteViewMonitor()
     private let infoLineProvider = InfoLineProvider()
     private var settingsCancellable: AnyCancellable?
@@ -57,30 +57,11 @@ final class AppServices {
     func dismissAttention(upTo cutoff: Date) {
         let effectiveCutoff = max(self.latestAttentionDismissalCutoff ?? cutoff, cutoff)
         self.latestAttentionDismissalCutoff = effectiveCutoff
-        let drained = AttentionRequest.drainAll()
-        let pending = Self.partitionByDismissal(
-            self.pendingAttentionRequests + drained.pending,
-            cutoff: effectiveCutoff)
-        let expired = Self.partitionByDismissal(drained.expired, cutoff: effectiveCutoff)
-        self.pendingAttentionRequests = pending.after
-        self.acknowledge(pending.dismissed + expired.dismissed, outcome: .autoDismissed)
-        self.acknowledge(expired.after, outcome: .expired)
+        self.collectAttentionRequests()
         guard !(self.activeAttentionRequest?.wasCreated(after: effectiveCutoff) ?? false) else { return }
         self.attentionShowing = false
         self.activeAttentionRequest = nil
         self.attention?.dismissActive()
-    }
-
-    /// Same per-screen rule the overlay uses: in remote-only mode a screen is
-    /// decorated when it is virtual or someone is screen-shared in.
-    /// Attention alerts ignore this.
-    private func decorationAllowed(on screen: NSScreen) -> Bool {
-        switch self.settings.visibilityMode {
-        case .always:
-            true
-        case .remoteOnly:
-            RemoteViewMonitor.isVirtual(screen: screen) || self.remoteMonitor.screenSharingActive
-        }
     }
 
     func start() {
@@ -96,7 +77,7 @@ final class AppServices {
         self.splash = SplashController(settings: settings)
         self.attention = AttentionController(settings: settings)
         self.statusItem = StatusItemController(settings: settings, services: self)
-        self.updater = makeUpdaterController(settings: settings)
+        self.updater = UpdaterController(settings: settings)
         let monitor = ConnectionMonitor()
         self.monitor = monitor
 
@@ -117,7 +98,8 @@ final class AppServices {
             }
 
         self.splash?.screenFilter = { [weak self] screen in
-            self?.decorationAllowed(on: screen) ?? true
+            guard let self else { return true }
+            return self.remoteMonitor.allowsDecoration(on: screen, mode: self.settings.visibilityMode)
         }
 
         monitor.onTrigger = { [weak self, weak settings] trigger in
@@ -129,26 +111,6 @@ final class AppServices {
             }
             if wanted {
                 self.splash?.show()
-            }
-        }
-
-        _ = NotificationCenter.default.addObserver(
-            forName: .nameplateShowSplash,
-            object: nil,
-            queue: .main)
-        { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.splash?.show(force: true)
-            }
-        }
-
-        _ = NotificationCenter.default.addObserver(
-            forName: .nameplateOpenSettings,
-            object: nil,
-            queue: .main)
-        { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.showSettings()
             }
         }
 
@@ -178,35 +140,37 @@ final class AppServices {
     }
 
     private func drainAttentionRequests() {
-        let drained = AttentionRequest.drainAll()
-        guard let cutoff = self.latestAttentionDismissalCutoff else {
-            self.pendingAttentionRequests.append(contentsOf: drained.pending)
-            self.acknowledge(drained.expired, outcome: .expired)
-            self.showNextAttentionRequest()
-            return
-        }
-        let pending = Self.partitionByDismissal(drained.pending, cutoff: cutoff)
-        let expired = Self.partitionByDismissal(drained.expired, cutoff: cutoff)
-        self.pendingAttentionRequests.append(contentsOf: pending.after)
-        self.acknowledge(pending.dismissed + expired.dismissed, outcome: .autoDismissed)
-        self.acknowledge(expired.after, outcome: .expired)
+        self.collectAttentionRequests()
         self.showNextAttentionRequest()
     }
 
-    static func requestsCreatedAfterDismissal(
-        _ requests: [AttentionRequest],
-        cutoff: Date?) -> [AttentionRequest]
-    {
-        guard let cutoff else { return requests }
-        return requests.filter { $0.wasCreated(after: cutoff) }
+    private func collectAttentionRequests() {
+        let drained = AttentionRequest.drainAll()
+        self.pendingAttentionRequests.append(contentsOf: drained.pending)
+        guard let cutoff = self.latestAttentionDismissalCutoff else {
+            self.acknowledge(drained.expired, outcome: .expired)
+            return
+        }
+        let pending = Self.partitionByDismissal(self.pendingAttentionRequests, cutoff: cutoff)
+        let expired = Self.partitionByDismissal(drained.expired, cutoff: cutoff)
+        self.pendingAttentionRequests = pending.after
+        self.acknowledge(pending.dismissed + expired.dismissed, outcome: .autoDismissed)
+        self.acknowledge(expired.after, outcome: .expired)
     }
 
-    private static func partitionByDismissal(
+    static func partitionByDismissal(
         _ requests: [AttentionRequest],
         cutoff: Date) -> (after: [AttentionRequest], dismissed: [AttentionRequest])
     {
-        let after = requests.filter { $0.wasCreated(after: cutoff) }
-        let dismissed = requests.filter { !$0.wasCreated(after: cutoff) }
+        var after: [AttentionRequest] = []
+        var dismissed: [AttentionRequest] = []
+        for request in requests {
+            if request.wasCreated(after: cutoff) {
+                after.append(request)
+            } else {
+                dismissed.append(request)
+            }
+        }
         return (after, dismissed)
     }
 

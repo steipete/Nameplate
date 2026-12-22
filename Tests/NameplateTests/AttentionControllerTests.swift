@@ -159,9 +159,10 @@ struct AttentionControllerTests {
             AttentionRequest(message: "after", createdAt: cutoff.addingTimeInterval(1)),
         ]
 
-        let retained = AppServices.requestsCreatedAfterDismissal(requests, cutoff: cutoff)
+        let result = AppServices.partitionByDismissal(requests, cutoff: cutoff)
 
-        #expect(retained.map(\.message) == ["after"])
+        #expect(result.after.map(\.message) == ["after"])
+        #expect(result.dismissed.map(\.message) == ["before", "undated"])
     }
 
     // A forced teardown (the `nameplate dismiss` recovery command, or any

@@ -1,11 +1,12 @@
 mod cli;
 mod config;
 mod daemon;
+mod logind;
 mod overlays;
 mod platform;
 
 use gtk::prelude::*;
-use nameplate_core::{DaemonCommand, login1_session_object_path};
+use nameplate_core::DaemonCommand;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::mpsc;
@@ -88,9 +89,7 @@ fn run_daemon() {
             }
             let monitors = display.monitors();
             let sender = sender.clone();
-            monitors.connect_items_changed(move |_, _, _, _| {
-                let _ = sender.send(Event::MonitorsChanged);
-            });
+            watch_monitor_list(&monitors, &sender);
         }
 
         // GDK can finish publishing the initial monitor list during activation.
@@ -132,6 +131,37 @@ fn run_daemon() {
     application.run();
 }
 
+fn watch_monitor_list(monitors: &gtk::gio::ListModel, sender: &mpsc::Sender<Event>) {
+    let count = monitors.n_items();
+    for index in 0..count {
+        connect_monitor_geometry(monitors, index, sender);
+    }
+    let sender = sender.clone();
+    monitors.connect_items_changed(move |list, position, _removed, added| {
+        for offset in 0..added {
+            connect_monitor_geometry(list, position + offset, &sender);
+        }
+        let _ = sender.send(Event::MonitorsChanged);
+    });
+}
+
+fn connect_monitor_geometry(
+    monitors: &gtk::gio::ListModel,
+    index: u32,
+    sender: &mpsc::Sender<Event>,
+) {
+    let Some(item) = monitors.item(index) else {
+        return;
+    };
+    let Ok(monitor) = item.downcast::<gtk::gdk::Monitor>() else {
+        return;
+    };
+    let sender = sender.clone();
+    monitor.connect_geometry_notify(move |_| {
+        let _ = sender.send(Event::MonitorsChanged);
+    });
+}
+
 fn install_transparent_css() {
     let provider = gtk::CssProvider::new();
     provider.load_from_data(".nameplate-overlay { background: transparent; }");
@@ -144,26 +174,6 @@ fn install_transparent_css() {
     }
 }
 
-fn current_login1_session_path(connection: &gtk::gio::DBusConnection) -> Option<String> {
-    let pid = u32::try_from(std::process::id()).ok()?;
-    let parameters = gtk::glib::Variant::from((pid,));
-    let reply = connection
-        .call_sync(
-            Some("org.freedesktop.login1"),
-            "/org/freedesktop/login1",
-            "org.freedesktop.login1.Manager",
-            "GetSessionByPID",
-            Some(&parameters),
-            Some(gtk::glib::VariantTy::new("(o)").unwrap()),
-            gtk::gio::DBusCallFlags::NONE,
-            -1,
-            gtk::gio::Cancellable::NONE,
-        )
-        .ok()?;
-    let path = reply.child_value(0).str()?.to_string();
-    login1_session_object_path(&path).map(str::to_owned)
-}
-
 fn subscribe_to_unlock(sender: mpsc::Sender<Event>) -> Option<gtk::gio::SignalSubscription> {
     let connection =
         match gtk::gio::bus_get_sync(gtk::gio::BusType::System, gtk::gio::Cancellable::NONE) {
@@ -173,8 +183,10 @@ fn subscribe_to_unlock(sender: mpsc::Sender<Event>) -> Option<gtk::gio::SignalSu
                 return None;
             }
         };
-    let Some(session_path) = current_login1_session_path(&connection) else {
-        eprintln!("nameplate: logind session path unavailable; unlock splash is disabled");
+    let Some(session_path) = logind::session_path(&connection) else {
+        eprintln!(
+            "nameplate: no unambiguous logind session or graphical user display. Unlock splash disabled."
+        );
         return None;
     };
     Some(connection.subscribe_to_signal(

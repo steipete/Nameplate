@@ -19,9 +19,9 @@ internal sealed class TrayController : IDisposable
     private readonly Forms.ToolStripMenuItem hostLine = new();
     private readonly Forms.ToolStripMenuItem ipLine = new();
     private readonly Forms.ToolStripMenuItem uptimeLine = new();
-    private Forms.ToolStripMenuItem? frameItem;
-    private Forms.ToolStripMenuItem? tagItem;
-    private Forms.ToolStripMenuItem? watermarkItem;
+    private readonly Forms.ToolStripMenuItem frameItem;
+    private readonly Forms.ToolStripMenuItem tagItem;
+    private readonly Forms.ToolStripMenuItem watermarkItem;
     private bool refreshingChecks;
     private Icon? icon;
 
@@ -35,7 +35,13 @@ internal sealed class TrayController : IDisposable
             Text = $"Nameplate — {config.Identity.Name}",
             Visible = true,
         };
-        notifyIcon.DoubleClick += OnDoubleClick;
+        notifyIcon.DoubleClick += OnShowSplash;
+        frameItem = ToggleItem("Frame", config.Settings.Layers.FrameEnabled, value =>
+            UpdateLayers(config.Settings.Layers with { FrameEnabled = value }));
+        tagItem = ToggleItem("Name tag", config.Settings.Layers.TagEnabled, value =>
+            UpdateLayers(config.Settings.Layers with { TagEnabled = value }));
+        watermarkItem = ToggleItem("Watermark", config.Settings.Layers.WatermarkEnabled, value =>
+            UpdateLayers(config.Settings.Layers with { WatermarkEnabled = value }));
         BuildMenu();
         RefreshIdentity();
     }
@@ -47,9 +53,9 @@ internal sealed class TrayController : IDisposable
         notifyIcon.Icon = icon;
         notifyIcon.Text = Truncate($"Nameplate — {config.Identity.Name}", 63);
         refreshingChecks = true;
-        frameItem!.Checked = config.Settings.Layers.FrameEnabled;
-        tagItem!.Checked = config.Settings.Layers.TagEnabled;
-        watermarkItem!.Checked = config.Settings.Layers.WatermarkEnabled;
+        frameItem.Checked = config.Settings.Layers.FrameEnabled;
+        tagItem.Checked = config.Settings.Layers.TagEnabled;
+        watermarkItem.Checked = config.Settings.Layers.WatermarkEnabled;
         refreshingChecks = false;
     }
 
@@ -65,13 +71,7 @@ internal sealed class TrayController : IDisposable
         var menu = new Forms.ContextMenuStrip();
         menu.Opening += OnMenuOpening;
 
-        frameItem = ToggleItem("Frame", config.Settings.Layers.FrameEnabled, value =>
-            UpdateLayers(config.Settings.Layers with { FrameEnabled = value }));
-        tagItem = ToggleItem("Name tag", config.Settings.Layers.TagEnabled, value =>
-            UpdateLayers(config.Settings.Layers with { TagEnabled = value }));
-        watermarkItem = ToggleItem("Watermark", config.Settings.Layers.WatermarkEnabled, value =>
-            UpdateLayers(config.Settings.Layers with { WatermarkEnabled = value }));
-        menu.Items.AddRange([frameItem!, tagItem!, watermarkItem!]);
+        menu.Items.AddRange([frameItem, tagItem, watermarkItem]);
         menu.Items.Add(new Forms.ToolStripSeparator());
 
         var splash = new Forms.ToolStripMenuItem("Show splash");
@@ -113,8 +113,6 @@ internal sealed class TrayController : IDisposable
     {
         config.Save(config.Settings with { Layers = layers });
     }
-
-    private void OnDoubleClick(object? sender, EventArgs args) => showSplash();
 
     private void OnShowSplash(object? sender, EventArgs args) => showSplash();
 

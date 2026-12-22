@@ -38,3 +38,5 @@ before/after splash screenshots and a machine-readable `results.json`.
 Runtime screenshots supplement the shared placement vectors and native tests. They
 do not substitute for physical display-connect/disconnect, monitor rearrangement,
 mixed-scale, notch, or click-through interaction checks.
+
+Maintenance regressions: `dbus-run-session -- python3 Scripts/evidence/linux_maintenance.py linux/target/debug/nameplate <output>` requires Xephyr in addition to the X11 tools above. It checks malformed-settings retention and resizes a nested X11 display while attention is active. The Windows evidence runner also checks settings retention, attention across rebuilds, original timeouts, and both normal and failed-hook click behavior. All identities and settings are synthetic; single virtual displays do not prove physical mixed-DPI or multi-seat behavior.
