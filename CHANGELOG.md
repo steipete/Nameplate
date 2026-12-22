@@ -2,7 +2,8 @@
 
 ## 0.5.5 - Unreleased
 
-- Fixed (macOS): keep attention borders on each connected display when the screen list changes during an alert.
+- Fixed (Linux): plugging or unplugging a monitor moves the attention card and frames to the current displays without restarting the attention timeout. Thanks @SebTardif (#67).
+- Fixed (macOS): keep one pulsing border per connected display without restarting the alert or its timer. Thanks @SebTardif (#68, #69).
 
 ## 0.5.4 - 2026-12-21
 
