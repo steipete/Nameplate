@@ -1,6 +1,7 @@
 mod cli;
 mod config;
 mod daemon;
+mod logind;
 mod overlays;
 mod platform;
 
@@ -182,11 +183,17 @@ fn subscribe_to_unlock(sender: mpsc::Sender<Event>) -> Option<gtk::gio::SignalSu
                 return None;
             }
         };
+    let Some(session_path) = logind::session_path(&connection) else {
+        eprintln!(
+            "nameplate: no unambiguous logind session or graphical user display. Unlock splash disabled."
+        );
+        return None;
+    };
     Some(connection.subscribe_to_signal(
         Some("org.freedesktop.login1"),
         Some("org.freedesktop.login1.Session"),
         Some("Unlock"),
-        None,
+        Some(session_path.as_str()),
         None,
         gtk::gio::DBusSignalFlags::NONE,
         move |_| {

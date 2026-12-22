@@ -52,7 +52,11 @@ nameplate attention "Need 1Password approval" \
   --title "Agent needs attention" --duration 12 --color '#E24B30'
 ```
 
-The daemon listens for monitor changes and rebuilds one GTK window per monitor per enabled layer. A logind `org.freedesktop.login1.Session.Unlock` signal triggers the connect splash. The splash traces the colored perimeter, brings the identity plate into focus, and respects GTK's animation preference. A splash leaves an existing attention card and its original timeout intact. On X11, any mouse-button press dismisses an attention card without consuming the event; an optional timeout still works everywhere. Launching the daemon a second time leaves the running daemon's command socket intact.
+The daemon listens for monitor changes and rebuilds one GTK window per monitor per enabled layer.
+
+Nameplate listens for logind `Unlock` signals only on its own session. If the systemd user manager starts it outside a login session, Nameplate uses the graphical session identified by the current user's [logind `Display` property](https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.login1.html). When neither identifies a single session, Nameplate logs why it disabled unlock splashes. Other splash triggers still work.
+
+The splash traces the colored perimeter, brings the identity plate into focus, and respects GTK's animation preference. A splash leaves an existing attention card and its original timeout intact. On X11, any mouse-button press dismisses an attention card without consuming the event; an optional timeout still works everywhere. Launching the daemon a second time leaves the running daemon's command socket intact.
 
 ## X11 and Wayland
 
