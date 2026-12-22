@@ -1,6 +1,10 @@
 # Changelog
 
-## 0.5.4 - Unreleased
+## 0.5.5 - Unreleased
+
+## 0.5.4 - 2026-12-21
+
+**Highlights:** On Linux, unlocking another session no longer triggers a splash on your desktop. Releases now update the Homebrew cask and Linux formula directly.
 
 - Fixed (Linux): show the unlock splash only for the current session, including when the systemd user manager starts Nameplate. Thanks @SebTardif (#52).
 - Maintenance: update the Homebrew cask and Linux formula directly after publication so releases can finish with a Contents-only tap token.
