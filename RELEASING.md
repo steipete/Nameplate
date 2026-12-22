@@ -31,7 +31,11 @@ Publication first uploads every file to a draft and downloads them again to comp
 
 The workflow commits each changed file directly to `main` in `steipete/homebrew-tap` through the GitHub Contents API. `Casks/nameplate.rb` uses the verified macOS ZIP checksum. `Formula/nameplate.rb` uses the checksum of the Linux source tarball downloaded from the release tag. Both files are checked before either commit. The cask push triggers the tap's `update-cask-api.yml` automatically.
 
-The handoff checks the current blob SHA on each write and reads the file back to verify the result. On a conflict it reloads both files and retries up to twice. It refuses downgrades and skips files whose version and checksum already match. If interrupted between commits, repeating the handoff from the same verified assets will finish the remaining file.
+The handoff checks the current blob SHA on each write and reads the file back to verify the result. The appcast and tap checks retry reads for up to 15 seconds while GitHub still serves the previous blob. Unexpected content from a different write fails immediately. On a write conflict the handoff reloads both files and retries up to twice. It refuses downgrades and skips files whose version and checksum already match.
+
+## Retry Homebrew after publication
+
+If the release and feed are public but either tap file is missing its update, dispatch **Release** on main with `homebrew_only=true`, `tag=vX.Y.Z` and `dry_run=true`. This verifies the current signed tag, its push CI, the latest public release, the committed feed, the published ZIP digest and the Sparkle signature. After a successful check, repeat with `dry_run=false` to run just the tap handoff. This mode leaves the tag, release and feed unchanged.
 
 The workflow refuses an existing release, including an existing draft. If a publication step fails, preserve the tag and draft, inspect the failed run and verified artifact, and repair the failed channel deliberately. Do not delete or move tags to restart publication. A failure after GitHub publication can leave the appcast or Homebrew handoff pending; finish those channels from the verified release bytes.
 

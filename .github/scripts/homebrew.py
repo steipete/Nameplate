@@ -9,7 +9,7 @@ import re
 import urllib.error
 import urllib.request
 
-from release import CONFIG, metadata
+from release import CONFIG, metadata, recovery_tag, verify_write
 
 TAP = 'https://api.github.com/repos/steipete/homebrew-tap/contents/'
 CASK_URL = f'https://github.com/{CONFIG["repository"]}/releases/download/v#{{version}}/{CONFIG["app"]}-#{{version}}.zip'
@@ -56,7 +56,7 @@ def rewrite(source, version, digest, *, formula):
 def main():
     if os.environ.get('DRY_RUN') != 'false':
         raise ValueError('No tap writes in dry runs')
-    version, _ = metadata()
+    version = recovery_tag()[1:] if 'HOMEBREW_RECOVERY_TAG' in os.environ else metadata()[0]
     app = CONFIG['app']
     archive = Path('release-assets', f'{app}-{version}.zip')
     cask_digest = hashlib.sha256(archive.read_bytes()).hexdigest()
@@ -82,8 +82,7 @@ def main():
                 if error.code != 409 or attempt == MAX_ATTEMPTS - 1:
                     raise
                 break
-            if base64.b64decode(api(path)['content']).decode() != updated:
-                raise ValueError(f'{path} readback mismatch')
+            verify_write(lambda: api(path), sha, updated.encode(), path)
         else:
             return
 

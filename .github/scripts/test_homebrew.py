@@ -70,6 +70,14 @@ class HomebrewTests(unittest.TestCase):
         homebrew.main()
         self.assertEqual(self.http.call_count, 3)
 
+    def test_recovery_uses_verified_tag_after_main_advances(self):
+        self.http.side_effect = [io.BytesIO(b'source'), blob(CURRENT_CASK), blob(CURRENT_FORMULA)]
+        with patch.dict(os.environ, HOMEBREW_RECOVERY_TAG='v' + VERSION), patch.object(homebrew, 'metadata') as main:
+            homebrew.main()
+        main.assert_not_called()
+        self.archive.assert_called_once_with(Path('release-assets/Nameplate-1.10.0.zip'))
+        self.assertEqual(self.http.call_args_list[0].args[0], homebrew.SOURCE_URL + VERSION + '.tar.gz')
+
     def test_stale_formula_retries_without_recommitting_cask(self):
         extra = '  license "MIT"\n'
         self.http.side_effect = [io.BytesIO(b'source'), blob(cask()), blob(formula()),
@@ -123,9 +131,18 @@ class HomebrewTests(unittest.TestCase):
             homebrew.main()
 
     def test_readback_mismatch_fails(self):
-        self.http.side_effect = [io.BytesIO(b'source'), blob(cask()), blob(formula()), io.BytesIO(b'{}'), blob(cask())]
+        self.http.side_effect = [io.BytesIO(b'source'), blob(cask()), blob(formula()), io.BytesIO(b'{}'), blob(cask('1.11.0'), 'other')]
         with self.assertRaisesRegex(ValueError, 'readback'):
             homebrew.main()
+
+    @patch('release.time.sleep')
+    def test_stale_cask_readback_retries_only_the_read(self, sleep):
+        self.http.side_effect = [io.BytesIO(b'source'), blob(cask()), blob(CURRENT_FORMULA),
+                                 io.BytesIO(b'{}'), blob(cask()), blob(CURRENT_CASK, 'new')]
+        homebrew.main()
+        sleep.assert_called_once_with(1)
+        self.assertEqual([call.args[0].method for call in self.http.call_args_list[1:]],
+                         ['GET', 'GET', 'PUT', 'GET', 'GET'])
 
     def test_dry_run_is_offline(self):
         with patch.dict(os.environ, DRY_RUN='true'), self.assertRaisesRegex(ValueError, 'dry run'):
