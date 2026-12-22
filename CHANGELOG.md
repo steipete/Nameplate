@@ -1,6 +1,10 @@
 # Changelog
 
-## 0.5.5 - Unreleased
+## 0.6.1 - Unreleased
+
+## 0.6.0 - 2026-12-22
+
+**Highlights:** On macOS and Linux, attention alerts follow the monitors you plug in or unplug without resetting the timer. Thanks @SebTardif! On all three platforms, `nameplate --version` reports the installed version and the CLI rejects invalid alert durations. Windows now ships with .NET 10 LTS.
 
 - Fixed (Linux): plugging or unplugging a monitor moves the attention card and frames to the current displays without restarting the attention timeout. Thanks @SebTardif (#67).
 - Fixed (macOS): keep one pulsing border per connected display without restarting the alert or its timer. Thanks @SebTardif (#68, #69).
