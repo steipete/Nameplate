@@ -292,6 +292,168 @@ pub enum DaemonCommand {
     },
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AttentionRole {
+    Frame,
+    Card,
+}
+
+/// One attention window after the monitor set changes.
+/// `window` is an index into the windows still showing, or `None` to open one.
+/// Indexes that do not appear are no longer on a connected monitor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AttentionPlacement {
+    pub window: Option<usize>,
+    pub role: AttentionRole,
+    pub monitor: usize,
+}
+
+/// Match a showing attention request to `monitors`.
+///
+/// Callers apply this to the windows already on screen. Missing indexes must
+/// be closed. An empty plan means no monitor is left. This does not start a
+/// new request, so the original deadline stays in force.
+pub fn plan_attention_monitors<M: PartialEq>(
+    windows: &[(M, AttentionRole)],
+    monitors: &[M],
+) -> Vec<AttentionPlacement> {
+    if monitors.is_empty() {
+        return Vec::new();
+    }
+
+    let mut used = vec![false; windows.len()];
+    let mut plan = Vec::with_capacity(monitors.len() + 1);
+    for (monitor_index, monitor) in monitors.iter().enumerate() {
+        let window = windows
+            .iter()
+            .enumerate()
+            .find(|(index, window)| {
+                window.1 == AttentionRole::Frame && !used[*index] && &window.0 == monitor
+            })
+            .map(|(index, _)| {
+                used[index] = true;
+                index
+            });
+        plan.push(AttentionPlacement {
+            window,
+            role: AttentionRole::Frame,
+            monitor: monitor_index,
+        });
+    }
+
+    let live_card = windows.iter().enumerate().find(|(_, window)| {
+        window.1 == AttentionRole::Card && monitors.iter().any(|candidate| &window.0 == candidate)
+    });
+    let card = if let Some((index, window)) = live_card {
+        AttentionPlacement {
+            window: Some(index),
+            role: AttentionRole::Card,
+            monitor: monitors
+                .iter()
+                .position(|candidate| &window.0 == candidate)
+                .unwrap_or(0),
+        }
+    } else if let Some(index) = windows
+        .iter()
+        .position(|window| window.1 == AttentionRole::Card)
+    {
+        AttentionPlacement {
+            window: Some(index),
+            role: AttentionRole::Card,
+            monitor: 0,
+        }
+    } else {
+        AttentionPlacement {
+            window: None,
+            role: AttentionRole::Card,
+            monitor: 0,
+        }
+    };
+    plan.push(card);
+    plan
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AttentionChange {
+    Keep(usize),
+    Replace {
+        window: usize,
+        role: AttentionRole,
+        monitor: usize,
+    },
+    Open {
+        role: AttentionRole,
+        monitor: usize,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AttentionUpdate {
+    pub changes: Vec<AttentionChange>,
+    pub close: Vec<usize>,
+    /// True when a window was opened or replaced. Kept windows are not presented.
+    pub present: bool,
+}
+
+/// `Leave` is not an empty update. An inactive request must stay as it is,
+/// even when the monitor list would otherwise open new windows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AttentionSync {
+    Leave,
+    Update(AttentionUpdate),
+}
+
+pub fn apply_attention_monitors<M: PartialEq>(
+    active: bool,
+    windows: &[(M, AttentionRole)],
+    monitors: &[M],
+) -> AttentionSync {
+    if !active {
+        return AttentionSync::Leave;
+    }
+    let plan = plan_attention_monitors(windows, monitors);
+    let mut used = vec![false; windows.len()];
+    let mut changes = Vec::with_capacity(plan.len());
+    let mut present = false;
+    for placement in plan {
+        if monitors.get(placement.monitor).is_none() {
+            continue;
+        }
+        match placement.window {
+            Some(index)
+                if windows
+                    .get(index)
+                    .is_some_and(|window| window.0 == monitors[placement.monitor]) =>
+            {
+                used[index] = true;
+                changes.push(AttentionChange::Keep(index));
+            }
+            Some(index) if windows.get(index).is_some() => {
+                used[index] = true;
+                present = true;
+                changes.push(AttentionChange::Replace {
+                    window: index,
+                    role: placement.role,
+                    monitor: placement.monitor,
+                });
+            }
+            _ => {
+                present = true;
+                changes.push(AttentionChange::Open {
+                    role: placement.role,
+                    monitor: placement.monitor,
+                });
+            }
+        }
+    }
+    let close = (0..windows.len()).filter(|index| !used[*index]).collect();
+    AttentionSync::Update(AttentionUpdate {
+        changes,
+        close,
+        present,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -478,5 +640,360 @@ mod tests {
         assert_eq!(identity.name, "Fleet");
         assert_eq!(identity.color, "#123456");
         assert_eq!(identity.glyph, "F");
+    }
+
+    #[test]
+    fn attention_plan_keeps_windows_when_the_monitor_set_is_unchanged() {
+        let windows = [
+            ("a", AttentionRole::Frame),
+            ("b", AttentionRole::Frame),
+            ("a", AttentionRole::Card),
+        ];
+        assert_eq!(
+            plan_attention_monitors(&windows, &["a", "b"]),
+            vec![
+                AttentionPlacement {
+                    window: Some(0),
+                    role: AttentionRole::Frame,
+                    monitor: 0,
+                },
+                AttentionPlacement {
+                    window: Some(1),
+                    role: AttentionRole::Frame,
+                    monitor: 1,
+                },
+                AttentionPlacement {
+                    window: Some(2),
+                    role: AttentionRole::Card,
+                    monitor: 0,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn attention_plan_matches_monitors_by_identity_when_order_changes() {
+        let windows = [
+            ("a", AttentionRole::Frame),
+            ("b", AttentionRole::Frame),
+            ("a", AttentionRole::Card),
+        ];
+        assert_eq!(
+            plan_attention_monitors(&windows, &["b", "a"]),
+            vec![
+                AttentionPlacement {
+                    window: Some(1),
+                    role: AttentionRole::Frame,
+                    monitor: 0,
+                },
+                AttentionPlacement {
+                    window: Some(0),
+                    role: AttentionRole::Frame,
+                    monitor: 1,
+                },
+                AttentionPlacement {
+                    window: Some(2),
+                    role: AttentionRole::Card,
+                    monitor: 1,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn attention_plan_drops_a_removed_monitor_frame_and_keeps_the_card() {
+        let windows = [
+            ("a", AttentionRole::Frame),
+            ("b", AttentionRole::Frame),
+            ("a", AttentionRole::Card),
+        ];
+        assert_eq!(
+            plan_attention_monitors(&windows, &["a"]),
+            vec![
+                AttentionPlacement {
+                    window: Some(0),
+                    role: AttentionRole::Frame,
+                    monitor: 0,
+                },
+                AttentionPlacement {
+                    window: Some(2),
+                    role: AttentionRole::Card,
+                    monitor: 0,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn attention_plan_opens_a_frame_for_a_new_monitor() {
+        let windows = [("a", AttentionRole::Frame), ("a", AttentionRole::Card)];
+        assert_eq!(
+            plan_attention_monitors(&windows, &["a", "b"]),
+            vec![
+                AttentionPlacement {
+                    window: Some(0),
+                    role: AttentionRole::Frame,
+                    monitor: 0,
+                },
+                AttentionPlacement {
+                    window: None,
+                    role: AttentionRole::Frame,
+                    monitor: 1,
+                },
+                AttentionPlacement {
+                    window: Some(1),
+                    role: AttentionRole::Card,
+                    monitor: 0,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn attention_plan_moves_the_card_when_its_monitor_is_gone() {
+        let windows = [
+            ("gone", AttentionRole::Frame),
+            ("stays", AttentionRole::Frame),
+            ("gone", AttentionRole::Card),
+        ];
+        assert_eq!(
+            plan_attention_monitors(&windows, &["added", "stays"]),
+            vec![
+                AttentionPlacement {
+                    window: None,
+                    role: AttentionRole::Frame,
+                    monitor: 0,
+                },
+                AttentionPlacement {
+                    window: Some(1),
+                    role: AttentionRole::Frame,
+                    monitor: 1,
+                },
+                AttentionPlacement {
+                    window: Some(2),
+                    role: AttentionRole::Card,
+                    monitor: 0,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn attention_plan_closes_everything_when_no_monitor_remains() {
+        let windows = [("a", AttentionRole::Frame), ("a", AttentionRole::Card)];
+        assert!(plan_attention_monitors(&windows, &[] as &[&str]).is_empty());
+    }
+
+    #[test]
+    fn attention_plan_reopens_when_the_request_outlived_every_monitor() {
+        let plan = plan_attention_monitors(&[] as &[(&str, AttentionRole)], &["new"]);
+        assert_eq!(
+            plan,
+            vec![
+                AttentionPlacement {
+                    window: None,
+                    role: AttentionRole::Frame,
+                    monitor: 0,
+                },
+                AttentionPlacement {
+                    window: None,
+                    role: AttentionRole::Card,
+                    monitor: 0,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn attention_plan_accepts_non_copy_monitor_ids() {
+        let windows = [
+            ("a".to_owned(), AttentionRole::Frame),
+            ("a".to_owned(), AttentionRole::Card),
+        ];
+        let monitors = ["a".to_owned()];
+        let plan = plan_attention_monitors(&windows, &monitors);
+        assert_eq!(plan[0].window, Some(0));
+        assert_eq!(plan[0].role, AttentionRole::Frame);
+        assert_eq!(plan[1].window, Some(1));
+        assert_eq!(plan[1].monitor, 0);
+    }
+
+    #[test]
+    fn attention_plan_keeps_the_card_when_a_monitor_is_inserted_before_it() {
+        let windows = [("a", AttentionRole::Frame), ("a", AttentionRole::Card)];
+        assert_eq!(
+            plan_attention_monitors(&windows, &["b", "a"]),
+            vec![
+                AttentionPlacement {
+                    window: None,
+                    role: AttentionRole::Frame,
+                    monitor: 0,
+                },
+                AttentionPlacement {
+                    window: Some(0),
+                    role: AttentionRole::Frame,
+                    monitor: 1,
+                },
+                AttentionPlacement {
+                    window: Some(1),
+                    role: AttentionRole::Card,
+                    monitor: 1,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn attention_plan_replaces_a_monitor_set_that_shares_no_ids() {
+        let windows = [("old", AttentionRole::Frame), ("old", AttentionRole::Card)];
+        assert_eq!(
+            plan_attention_monitors(&windows, &["n1", "n2"]),
+            vec![
+                AttentionPlacement {
+                    window: None,
+                    role: AttentionRole::Frame,
+                    monitor: 0,
+                },
+                AttentionPlacement {
+                    window: None,
+                    role: AttentionRole::Frame,
+                    monitor: 1,
+                },
+                AttentionPlacement {
+                    window: Some(1),
+                    role: AttentionRole::Card,
+                    monitor: 0,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn attention_plan_reopens_a_frame_and_card_on_every_new_monitor() {
+        assert_eq!(
+            plan_attention_monitors(&[] as &[(&str, AttentionRole)], &["n1", "n2"]),
+            vec![
+                AttentionPlacement {
+                    window: None,
+                    role: AttentionRole::Frame,
+                    monitor: 0,
+                },
+                AttentionPlacement {
+                    window: None,
+                    role: AttentionRole::Frame,
+                    monitor: 1,
+                },
+                AttentionPlacement {
+                    window: None,
+                    role: AttentionRole::Card,
+                    monitor: 0,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn attention_plan_finds_a_frame_that_is_not_listed_first() {
+        let windows = [("a", AttentionRole::Card), ("a", AttentionRole::Frame)];
+        assert_eq!(
+            plan_attention_monitors(&windows, &["a"]),
+            vec![
+                AttentionPlacement {
+                    window: Some(1),
+                    role: AttentionRole::Frame,
+                    monitor: 0,
+                },
+                AttentionPlacement {
+                    window: Some(0),
+                    role: AttentionRole::Card,
+                    monitor: 0,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn attention_plan_opens_a_card_when_only_a_frame_is_showing() {
+        let windows = [("a", AttentionRole::Frame)];
+        assert_eq!(
+            plan_attention_monitors(&windows, &["a"]),
+            vec![
+                AttentionPlacement {
+                    window: Some(0),
+                    role: AttentionRole::Frame,
+                    monitor: 0,
+                },
+                AttentionPlacement {
+                    window: None,
+                    role: AttentionRole::Card,
+                    monitor: 0,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn attention_apply_leaves_an_inactive_request_alone() {
+        assert_eq!(
+            apply_attention_monitors(false, &[] as &[(&str, AttentionRole)], &["a", "b"]),
+            AttentionSync::Leave
+        );
+        assert_eq!(
+            apply_attention_monitors(
+                false,
+                &[("a", AttentionRole::Frame), ("a", AttentionRole::Card),],
+                &["b"],
+            ),
+            AttentionSync::Leave
+        );
+    }
+
+    #[test]
+    fn attention_apply_keeps_every_window_without_presenting() {
+        let windows = [
+            ("a", AttentionRole::Frame),
+            ("b", AttentionRole::Frame),
+            ("a", AttentionRole::Card),
+        ];
+        assert_eq!(
+            apply_attention_monitors(true, &windows, &["a", "b"]),
+            AttentionSync::Update(AttentionUpdate {
+                changes: vec![
+                    AttentionChange::Keep(0),
+                    AttentionChange::Keep(1),
+                    AttentionChange::Keep(2),
+                ],
+                close: vec![],
+                present: false,
+            })
+        );
+    }
+
+    #[test]
+    fn attention_apply_replaces_a_card_whose_monitor_is_gone() {
+        let windows = [
+            ("gone", AttentionRole::Frame),
+            ("stays", AttentionRole::Frame),
+            ("gone", AttentionRole::Card),
+        ];
+        assert_eq!(
+            apply_attention_monitors(true, &windows, &["added", "stays"]),
+            AttentionSync::Update(AttentionUpdate {
+                changes: vec![
+                    AttentionChange::Open {
+                        role: AttentionRole::Frame,
+                        monitor: 0,
+                    },
+                    AttentionChange::Keep(1),
+                    AttentionChange::Replace {
+                        window: 2,
+                        role: AttentionRole::Card,
+                        monitor: 0,
+                    },
+                ],
+                close: vec![0],
+                present: true,
+            })
+        );
     }
 }
