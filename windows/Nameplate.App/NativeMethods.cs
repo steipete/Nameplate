@@ -16,6 +16,27 @@ internal static partial class NativeMethods
     private const uint SwpNoActivate = 0x0010;
     private const uint SwpShowWindow = 0x0040;
 
+    public static void AttachParentConsoleIfNeeded()
+    {
+        const int StdOutputHandle = -11;
+        const uint AttachParentProcess = uint.MaxValue;
+        // A WinExe starts without a console. Preserve stdout when a caller supplied a file or pipe.
+        if (GetFileType(GetStdHandle(StdOutputHandle)) == 0)
+        {
+            _ = AttachConsole(AttachParentProcess);
+        }
+    }
+
+    [LibraryImport("kernel32.dll")]
+    private static partial nint GetStdHandle(int handle);
+
+    [LibraryImport("kernel32.dll")]
+    private static partial uint GetFileType(nint handle);
+
+    [LibraryImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool AttachConsole(uint processId);
+
     public static void ConfigureOverlay(nint handle, bool clickThrough)
     {
         var style = GetWindowLong(handle, GwlExStyle) | WsExLayered | WsExToolWindow;

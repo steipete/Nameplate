@@ -14,6 +14,7 @@ export PATH="$HOME/bin:$PATH"
 
 | Command or option | macOS | Windows | Linux |
 | --- | --- | --- | --- |
+| `--version` | ✓ | ✓ | ✓ |
 | `splash` | ✓ | ✓ | ✓ |
 | `attention --title --duration --color` | ✓ | ✓ | ✓ |
 | `attention --wait --timeout` | ✓ | — | — |
@@ -21,6 +22,10 @@ export PATH="$HOME/bin:$PATH"
 | `dismiss` | ✓ | — | — |
 
 ## Common commands
+
+Run `nameplate --version` to print the installed version without starting the app or contacting a running instance. The unbundled macOS development helper reports `nameplate dev`.
+
+Windows ships a GUI executable. In PowerShell, run `.\nameplate.exe --version | Out-Host` from its directory so the shell waits for the output before showing the next prompt. In Command Prompt, use `start "" /wait nameplate.exe --version`.
 
 Replay the identity splash:
 
@@ -35,7 +40,7 @@ nameplate attention "Need approval before release" \
   --title "Agent needs attention" --duration 30 --color "#E24B30"
 ```
 
-Without `--duration`, the card remains until a mouse click. On X11, Windows, and macOS the click dismisses the card without consuming the click intended for the underlying control. Wayland does not allow global click observation, so use `--duration` there.
+Use a finite number of seconds for `--duration`. Without `--duration`, the card remains until a mouse click. On X11, Windows, and macOS the click dismisses the card without consuming the click intended for the underlying control. Wayland does not allow global click observation, so use `--duration` there.
 
 ## macOS commands
 

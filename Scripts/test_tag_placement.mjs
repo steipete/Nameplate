@@ -17,3 +17,17 @@ for (const v of vectors) {
 assert.equal(context.tagAxisOrigin('center', 700, 30, 20, Infinity), 335);
 assert.equal(context.tagAxisOrigin('end', 1000, 100, 20, NaN), 880);
 console.log(`Website placement: ${vectors.length} shared vectors and non-finite offsets passed.`);
+
+// Only the macOS app registers the configuration URL scheme.
+const controls = { applyOnMac: {}, configGuide: {}, configHint: {} };
+const action = html.slice(html.indexOf('function updateConfigAction('), html.indexOf('function setOS('));
+const preview = vm.createContext({ $: id => controls[id] });
+vm.runInContext(action, preview);
+for (const os of ['windows', 'linux', 'mac']) {
+  preview.updateConfigAction(os);
+  assert.equal(controls.applyOnMac.hidden, os !== 'mac');
+  assert.equal(controls.configGuide.hidden, os === 'mac');
+  if (os !== 'mac') assert.ok(controls.configGuide.href.endsWith('/' + os + '/README.md#configuration'));
+}
+assert.doesNotMatch(html, /Version \d+\.\d+\.\d+/);
+console.log('Website configuration actions passed for all three platforms.');

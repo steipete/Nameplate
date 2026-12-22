@@ -187,7 +187,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
       - name: Test core
         run: dotnet test windows/Nameplate.Core.Tests/Nameplate.Core.Tests.csproj -c Release
       - name: Test Windows command transport
@@ -207,6 +207,10 @@ jobs:
           $machine = [BitConverter]::ToUInt16($exe, $offset + 4)
           $expected = if ($env:RELEASE_ARCH -eq 'x64') { 0x8664 } else { 0xaa64 }
           if ($machine -ne $expected) { throw 'Incorrect Windows architecture' }
+          if ($env:RELEASE_ARCH -eq 'x64') {
+            python .github/scripts/verify-windows-cli.py payload/nameplate.exe
+            if ($LASTEXITCODE -ne 0) { throw 'Windows CLI verification failed' }
+          }
           New-Item -ItemType Directory -Path release-assets
           $stable = "Nameplate-Windows-$env:RELEASE_ARCH.zip"
           Compress-Archive -Path payload/* -DestinationPath "release-assets/$stable"

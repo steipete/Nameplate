@@ -4,7 +4,7 @@ Windows port of Nameplate: stable per-machine identity for remote-desktop fleets
 
 ## Build
 
-Requires the .NET 8 SDK and Windows 10 or later. From `windows/`:
+Requires the .NET 10 SDK and Windows 10 or later. From `windows/`:
 
 ```powershell
 dotnet restore Nameplate.sln
@@ -13,13 +13,15 @@ dotnet test Nameplate.App.Tests
 dotnet publish Nameplate.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true
 ```
 
-The single-file executable is written below `Nameplate.App/bin/Release/net8.0-windows/win-x64/publish/nameplate.exe`.
+The single-file executable is written below `Nameplate.App/bin/Release/net10.0-windows/win-x64/publish/nameplate.exe`.
 
 The app tests exercise real Windows named pipes. Run them from an elevated terminal to include the cross-account and cross-session checks, which create and remove temporary SYSTEM tasks without storing credentials. The session probe duplicates the test user's token into another existing Windows session. CI requires these checks on Windows.
 
 ## Install
 
 Copy `nameplate.exe` to a stable folder such as `%LOCALAPPDATA%\Nameplate`, run it once, then place a shortcut in `shell:startup` if it should launch at sign-in. The process lives in the notification area; double-click its colored plate or choose **Show splash** to replay the identity card.
+
+To check the installed version from the executable's directory, run `.\nameplate.exe --version | Out-Host` in PowerShell. The pipeline makes PowerShell wait for the GUI executable to print its answer.
 
 Use the same executable as the CLI. If the tray app is not running, a command starts it, waits for its session-specific named pipe, forwards one JSON line, and exits:
 
