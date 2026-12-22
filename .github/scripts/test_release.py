@@ -1,9 +1,12 @@
+import base64
+from contextlib import ExitStack
+import hashlib
 import importlib.util
 import os
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 spec = importlib.util.spec_from_file_location('release', Path(__file__).with_name('release.py'))
 release = importlib.util.module_from_spec(spec)
@@ -46,6 +49,58 @@ Load command 11
     def test_metadata_and_exact_notes(self):
         self.assertEqual(release.metadata(), ('1.2.3', '12'))
         self.assertEqual(release.notes('1.2.3'), '- A real change.\n')
+
+    @patch('time.sleep')
+    def test_readback_stops_on_persistent_or_unexpected_content(self, sleep):
+        for sha, attempts in [('old', 5), ('other', 1)]:
+            read = Mock(return_value={'sha': sha, 'content': base64.b64encode(b'wrong')})
+            with self.assertRaisesRegex(ValueError, 'appcast.xml readback mismatch'):
+                release.verify_write(read, 'old', b'expected', 'appcast.xml')
+            self.assertEqual(read.call_count, attempts)
+        self.assertEqual(sleep.call_count, 4)
+
+    def test_homebrew_recovery_requires_main_and_version_tag(self):
+        for ref, tag in [('refs/heads/topic', 'v1.2.3'), ('refs/heads/main', 'v1.2.3~1')]:
+            with patch.dict(os.environ, GITHUB_REF=ref, HOMEBREW_RECOVERY_TAG=tag), self.assertRaises(ValueError):
+                release.recover_homebrew()
+
+    def test_homebrew_recovery_verifies_published_assets_and_signature(self):
+        feed = self.root / 'appcast.xml'
+        archive = self.root / 'release-assets/BlackBar-1.2.3.zip'
+        archive.parent.mkdir()
+        archive.write_bytes(b'zip')
+        feed.write_text(f'<rss xmlns:sparkle="{release.SPARKLE}"><channel><item>'
+                        '<sparkle:version>12</sparkle:version><sparkle:shortVersionString>1.2.3</sparkle:shortVersionString>'
+                        f'<enclosure url="https://github.com/{release.CONFIG["repository"]}/releases/download/v1.2.3/{archive.name}" '
+                        'sparkle:edSignature="c2ln"/></item></channel></rss>')
+        assets = [dict(name=p.name, digest='sha256:' + hashlib.sha256(p.read_bytes()).hexdigest()) for p in (feed, archive)]
+        latest = dict(tag_name='v1.2.3', draft=False, prerelease=False, assets=assets)
+        current = {'content': base64.b64encode(feed.read_bytes())}
+        with ExitStack() as stack:
+            tagged = (self.root / 'version.env').read_text()
+            (self.root / 'version.env').write_text('MARKETING_VERSION=1.2.4\nBUILD_NUMBER=13\n')
+            stack.enter_context(patch.dict(os.environ, GITHUB_REF='refs/heads/main', HOMEBREW_RECOVERY_TAG='v1.2.3'))
+            git = stack.enter_context(patch.object(release, 'run', side_effect=['a' * 40, tagged] * 4))
+            ci = stack.enter_context(patch.object(release, 'require_ci'))
+            api = stack.enter_context(patch.object(release, 'api', side_effect=[latest, current] * 4))
+            run = stack.enter_context(patch.object(release.subprocess, 'run'))
+            release.recover_homebrew()
+            git.assert_called_with('git', 'show', 'a' * 40 + ':version.env')
+            api.assert_called_with(f'repos/{release.CONFIG["repository"]}/contents/appcast.xml?ref=main')
+            ci.assert_called_once_with('a' * 40)
+            self.assertIn('verify-tag', run.call_args_list[1].args[0])
+            self.assertEqual(run.call_args.args[0][:3], ['openssl', 'pkeyutl', '-verify'])
+            self.assertTrue(run.call_args.kwargs['check'])
+            archive.write_bytes(b'tampered')
+            with self.assertRaisesRegex(ValueError, 'differs'):
+                release.recover_homebrew()
+            archive.write_bytes(b'zip')
+            current['content'] = base64.b64encode(feed.read_bytes().replace(b'1.2.3', b'1.2.2'))
+            with self.assertRaisesRegex(ValueError, 'Published feed'):
+                release.recover_homebrew()
+            latest['draft'] = True
+            with self.assertRaisesRegex(ValueError, 'latest public'):
+                release.recover_homebrew()
 
     def test_undated_changelog_is_rejected(self):
         (self.root / 'CHANGELOG.md').write_text('## 1.2.3 - Unreleased\n\n- Change.\n')

@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import time
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -32,6 +33,19 @@ def api(path, method=None, **fields):
     return json.loads(run(*args))
 
 
+def verify_write(read, previous_sha, expected, path):
+    # The Contents API can briefly serve the pre-write blob on main.
+    for delay in (0, 1, 2, 4, 8):
+        if delay:
+            time.sleep(delay)
+        current = read()
+        if base64.b64decode(current['content']) == expected:
+            return
+        if current['sha'] != previous_sha:
+            break
+    raise ValueError(f'{path} readback mismatch')
+
+
 def deployment_targets(load_commands):
     """Read only the OS target field; LC_BUILD_VERSION also has tool versions."""
     versions = []
@@ -48,17 +62,21 @@ def deployment_targets(load_commands):
     return versions
 
 
-def metadata():
-    text = (ROOT / 'version.env').read_text()
+def parse_version(text):
     values = dict(re.findall(r'^(MARKETING_VERSION|BUILD_NUMBER)=([0-9.]+)$', text, re.M))
     version = values.get('MARKETING_VERSION', '')
     assert re.fullmatch(r'\d+\.\d+\.\d+', version), 'Expected X.Y.Z in version.env'
     assert re.fullmatch(r'[1-9]\d*', values.get('BUILD_NUMBER', '')), 'Invalid BUILD_NUMBER'
+    return version, values['BUILD_NUMBER']
+
+
+def metadata():
+    version, build = parse_version((ROOT / 'version.env').read_text())
     if CONFIG['app'] == 'Nameplate':
         for path in ['linux/nameplate/Cargo.toml', 'linux/nameplate-core/Cargo.toml']:
             assert re.search(r'^version\s*=\s*"' + re.escape(version) + '"$', (ROOT / path).read_text(), re.M), f'{path}: version mismatch'
         assert f'<Version>{version}</Version>' in (ROOT / 'windows/Directory.Build.props').read_text(), 'Windows version mismatch'
-    return version, values['BUILD_NUMBER']
+    return version, build
 
 
 def notes(version):
@@ -192,6 +210,52 @@ if data.count == 32 {
     tree.write(directory / 'appcast.xml', encoding='utf-8', xml_declaration=True)
 
 
+def recovery_tag():
+    tag = os.environ['HOMEBREW_RECOVERY_TAG']
+    if not re.fullmatch(r'v\d+\.\d+\.\d+', tag):
+        raise ValueError('Expected a vX.Y.Z release tag')
+    return tag
+
+
+def recover_homebrew():
+    if os.environ['GITHUB_REF'] != 'refs/heads/main':
+        raise ValueError('Homebrew recovery must run on main')
+    tag = recovery_tag()
+    repo = CONFIG['repository']
+    sha = run('git', 'rev-parse', f'refs/tags/{tag}^{{commit}}')
+    subprocess.run(['git', 'merge-base', '--is-ancestor', sha, 'HEAD'], check=True)
+    subprocess.run(['git', '-c', 'gpg.format=ssh', '-c', 'gpg.ssh.allowedSignersFile=.github/release-allowed-signers', 'verify-tag', f'refs/tags/{tag}'], check=True)
+    version, build = parse_version(run('git', 'show', f'{sha}:version.env'))
+    if tag != f'v{version}':
+        raise ValueError('Tag/version mismatch')
+    require_ci(sha)
+    latest = api(f'repos/{repo}/releases/latest')
+    if latest['tag_name'] != tag or latest['draft'] or latest['prerelease']:
+        raise ValueError('Expected the latest public release')
+    archive = ROOT / 'release-assets' / f'{CONFIG["app"]}-{version}.zip'
+    # Reruns reuse the dispatch checkout, even if main has since rolled back the feed.
+    feed = base64.b64decode(api(f'repos/{repo}/contents/appcast.xml?ref=main')['content'])
+    item = ET.fromstring(feed).find('./channel/item')
+    enclosure = item.find('enclosure')
+    if (item.findtext(f'{{{SPARKLE}}}version') != build or
+            item.findtext(f'{{{SPARKLE}}}shortVersionString') != version or
+            enclosure.get('url') != f'https://github.com/{repo}/releases/download/{tag}/{archive.name}'):
+        raise ValueError('Published feed does not point to this release')
+    subprocess.run(['gh', 'release', 'download', tag, '--repo', repo, '--pattern', archive.name, '--dir', str(archive.parent)], check=True)
+    digests = {asset['name']: asset['digest'] for asset in latest['assets']}
+    for name, data in [('appcast.xml', feed), (archive.name, archive.read_bytes())]:
+        if digests.get(name) != 'sha256:' + hashlib.sha256(data).hexdigest():
+            raise ValueError(f'{name} differs from the published asset')
+    with tempfile.TemporaryDirectory() as temp:
+        key, signature = Path(temp, 'public.der'), Path(temp, 'signature')
+        # RFC 8410 SubjectPublicKeyInfo prefix for a raw Ed25519 public key.
+        key.write_bytes(bytes.fromhex('302a300506032b6570032100') + base64.b64decode(CONFIG['sparkle_public_key'], validate=True))
+        signature.write_bytes(base64.b64decode(enclosure.attrib[f'{{{SPARKLE}}}edSignature'], validate=True))
+        subprocess.run(['openssl', 'pkeyutl', '-verify', '-pubin', '-inkey', key, '-keyform', 'DER',
+                        '-rawin', '-sigfile', signature, '-in', archive], check=True)
+    print(f'Verified published {tag} ZIP and Sparkle feed for Homebrew')
+
+
 def publish():
     assert os.environ['DRY_RUN'] == 'false', 'Publication is disabled for dry runs'
     version, _ = metadata()
@@ -221,11 +285,11 @@ def publish():
     current = api(f'repos/{CONFIG["repository"]}/contents/appcast.xml?ref=main')
     assert current['sha'] == current_feed['sha'], 'Feed changed during publication; finish feed handoff from the verified release'
     api(f'repos/{CONFIG["repository"]}/contents/appcast.xml', method='PUT', message=f'chore: publish {tag} update feed', content=base64.b64encode((directory / 'appcast.xml').read_bytes()).decode(), sha=current['sha'], branch='main')
-    after = api(f'repos/{CONFIG["repository"]}/contents/appcast.xml?ref=main')
-    assert base64.b64decode(after['content']) == (directory / 'appcast.xml').read_bytes(), 'Published appcast differs'
+    verify_write(lambda: api(f'repos/{CONFIG["repository"]}/contents/appcast.xml?ref=main'),
+                 current['sha'], (directory / 'appcast.xml').read_bytes(), 'appcast.xml')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['validate', 'availability', 'inventory', 'appcast', 'publish'])
+    parser.add_argument('command', choices=['validate', 'availability', 'inventory', 'appcast', 'publish', 'recover_homebrew'])
     globals()[parser.parse_args().command]()

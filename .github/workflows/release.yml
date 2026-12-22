@@ -1,5 +1,5 @@
 name: Release
-run-name: Release ${{ inputs.tag || github.ref_name }} (dry_run=${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }})
+run-name: ${{ inputs.homebrew_only && 'Homebrew' || 'Release' }} ${{ inputs.tag || github.ref_name }} (dry_run=${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }})
 
 on:
   push:
@@ -11,9 +11,13 @@ on:
         type: boolean
         default: true
       tag:
-        description: Existing signed annotated tag (required only when publishing)
+        description: Existing signed annotated tag (required for publication or Homebrew recovery)
         type: string
         default: ''
+      homebrew_only:
+        description: Verify the latest published tag and retry only the Homebrew handoff
+        type: boolean
+        default: false
 
 permissions: {}
 concurrency:
@@ -25,7 +29,32 @@ defaults:
     shell: bash
 
 jobs:
+  recover-homebrew:
+    if: github.event_name == 'workflow_dispatch' && inputs.homebrew_only && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    env:
+      HOMEBREW_RECOVERY_TAG: ${{ inputs.tag }}
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify published ZIP against the signed Sparkle feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/release.py recover_homebrew
+      - name: Hand off Homebrew update
+        if: ${{ !inputs.dry_run }}
+        env:
+          DRY_RUN: 'false'
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: python3 .github/scripts/homebrew.py
+
   validate:
+    if: ${{ !inputs.homebrew_only }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -125,7 +154,8 @@ jobs:
           ditto -x -k "release-assets/Nameplate-${MARKETING_VERSION}.zip" "$RUNNER_TEMP/extracted"
           python3 .github/scripts/verify-macos.py "$RUNNER_TEMP/extracted/Nameplate.app"
           export APP_BUNDLE="$RUNNER_TEMP/extracted/Nameplate.app"
-          export SPARKLE_SIGN_UPDATE="$(find .build/artifacts -type f -name sign_update -print -quit)"
+          SPARKLE_SIGN_UPDATE="$(find .build/artifacts -type f -name sign_update -print -quit)"
+          export SPARKLE_SIGN_UPDATE
           test -x "$SPARKLE_SIGN_UPDATE"
           python3 .github/scripts/release.py appcast
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
