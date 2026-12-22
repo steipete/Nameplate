@@ -13,6 +13,7 @@ final class AttentionController {
 
     private let settings: AppSettings
     private var borderPanels: [NSPanel] = []
+    private var borderColorHex: String?
     private var cardPanel: NSPanel?
     private var generation = 0
     private var isDismissing = false
@@ -75,9 +76,25 @@ final class AttentionController {
     private func syncFrames(validatePresentation: Bool) {
         guard self.isActive else { return }
         let screens = NSScreen.screens
-        for (index, panel) in self.borderPanels.enumerated() where index < screens.count {
+        let plan = AttentionBorderSync.plan(
+            panelCount: self.borderPanels.count,
+            screenCount: screens.count)
+        if plan.closeCount > 0 {
+            for panel in self.borderPanels.suffix(plan.closeCount) {
+                panel.close()
+            }
+            self.borderPanels.removeLast(plan.closeCount)
+        }
+        for (index, panel) in self.borderPanels.enumerated() {
             if panel.frame != screens[index].frame {
                 panel.setFrame(screens[index].frame, display: true)
+            }
+        }
+        if plan.openCount > 0 {
+            let colorHex = self.borderColorHex ?? self.settings.identity.colorHex
+            let start = self.borderPanels.count
+            for index in start..<(start + plan.openCount) {
+                self.borderPanels.append(self.makeBorderPanel(for: screens[index], colorHex: colorHex))
             }
         }
         if let card = self.cardPanel, let screen = NSScreen.main ?? NSScreen.screens.first {
@@ -120,17 +137,13 @@ final class AttentionController {
         // No duration = sticky: the agent said something, keep it up until acknowledged.
         let duration: Double? = request.duration.map { max(2, min($0, 120)) }
 
-        let level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 2)
+        self.borderColorHex = colorHex
         self.borderPanels = NSScreen.screens.map { screen in
-            let panel = OverlayPanelFactory.makePanel(for: screen, level: level)
-            panel.contentView = NSHostingView(
-                rootView: PulsatingBorderView(colorHex: colorHex))
-            panel.setFrame(screen.frame, display: true)
-            panel.orderFrontRegardless()
-            return panel
+            self.makeBorderPanel(for: screen, colorHex: colorHex)
         }
 
         if let screen = NSScreen.main ?? NSScreen.screens.first {
+            let level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 2)
             let panel = OverlayPanelFactory.makeAttentionCardPanel(for: screen, level: level)
             let hosting = NSHostingController(
                 rootView: AttentionCardView(
@@ -280,12 +293,23 @@ final class AttentionController {
         onDismiss?()
     }
 
+    private func makeBorderPanel(for screen: NSScreen, colorHex: String) -> NSPanel {
+        let level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 2)
+        let panel = OverlayPanelFactory.makePanel(for: screen, level: level)
+        panel.contentView = NSHostingView(
+            rootView: PulsatingBorderView(colorHex: colorHex))
+        panel.setFrame(screen.frame, display: true)
+        panel.orderFrontRegardless()
+        return panel
+    }
+
     private func resetPresentation() {
         self.stopClickMonitoring()
         for panel in self.borderPanels {
             panel.close()
         }
         self.borderPanels = []
+        self.borderColorHex = nil
         self.cardPanel?.close()
         self.cardPanel = nil
         // Every teardown funnels through here, including the fail-safe and

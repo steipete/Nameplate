@@ -51,7 +51,7 @@ Offsets use points on macOS, device-independent pixels on Windows, and pixels on
 
 ## Connect triggers
 
-Windows receives remote-connect and session-unlock notifications from the operating system. Linux listens for logind session unlock and rebuilds overlays when monitors change.
+Windows receives remote-connect and session-unlock notifications from the operating system. Linux listens for logind session unlock and rebuilds overlays when monitors change. A macOS attention border follows each connected display when the screen list changes.
 
 macOS does not expose a public “remote session connected” event. Nameplate treats display wake, screen unlock, and display reconfiguration as connection signals because remote-desktop hosts produce those events when they attach or resize a virtual display. Each trigger can be disabled independently.
 

@@ -2,6 +2,8 @@
 
 ## 0.5.5 - Unreleased
 
+- Fixed (macOS): keep attention borders on each connected display when the screen list changes during an alert.
+
 ## 0.5.4 - 2026-12-21
 
 **Highlights:** On Linux, unlocking another session no longer triggers a splash on your desktop. Releases now update the Homebrew cask and Linux formula directly.
