@@ -25,7 +25,7 @@ internal sealed class OverlayManager : IDisposable
     private int attentionGeneration;
     private AttentionRequest? activeAttention;
     private MachineIdentity? attentionIdentity;
-    private long? attentionExpiresAt;
+    internal long? AttentionExpiresAt { get; private set; }
     private bool attentionCardFallback;
 
     private enum DecorationLayer
@@ -83,7 +83,7 @@ internal sealed class OverlayManager : IDisposable
         renderedIdentity = identity;
         renderedSettings = settings;
         renderedScreens = screenKeys;
-        if (activeAttention is not null && attentionExpiresAt <= Environment.TickCount64)
+        if (activeAttention is not null && AttentionExpiresAt <= Environment.TickCount64)
             CloseAttention();
         if (activeAttention is not null) AttentionRebuild.Apply(
             screensChanged,
@@ -122,7 +122,7 @@ internal sealed class OverlayManager : IDisposable
             : null;
         activeAttention = request;
         attentionIdentity = identity;
-        attentionExpiresAt = duration is TimeSpan timeout
+        AttentionExpiresAt = duration is TimeSpan timeout
             ? Environment.TickCount64 + (long)timeout.TotalMilliseconds
             : null;
         foreach (var screen in Forms.Screen.AllScreens)
@@ -149,7 +149,7 @@ internal sealed class OverlayManager : IDisposable
     {
         var window = new AttentionWindow(screen, Brush(attentionIdentity!.ColorHex), attentionIdentity, activeAttention!);
         window.DismissRequested += OnAttentionDismissRequested;
-        TimeSpan? remaining = attentionExpiresAt is long deadline
+        TimeSpan? remaining = AttentionExpiresAt is long deadline
             ? TimeSpan.FromMilliseconds(Math.Max(1, deadline - Environment.TickCount64))
             : null;
         _ = window.ShowForAsync(remaining);
@@ -191,7 +191,7 @@ internal sealed class OverlayManager : IDisposable
         attentionClickMonitor = null;
         activeAttention = null;
         attentionIdentity = null;
-        attentionExpiresAt = null;
+        AttentionExpiresAt = null;
         attentionCardFallback = false;
         CloseWindows(attentionWindows);
     }
