@@ -2,7 +2,7 @@
 
 ## 0.5.5 - Unreleased
 
-- Fixed (Linux): plugging or unplugging a monitor moves the attention card and frames to the current displays without restarting the attention timeout.
+- Fixed (Linux): plugging or unplugging a monitor moves the attention card and frames to the current displays without restarting the attention timeout. Thanks @SebTardif (#67).
 
 ## 0.5.4 - 2026-12-21
 

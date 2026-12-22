@@ -263,55 +263,22 @@ impl OverlayManager {
             message,
             pulse: Rc::new(Cell::new(0.0)),
         };
-        let displays = monitors();
-        let mut windows = Vec::new();
-        for monitor in &displays {
-            let (window, area) = self.open_attention_window(monitor, AttentionRole::Frame, &visual);
-            windows.push(TrackedAttention {
-                monitor: monitor.clone(),
-                role: AttentionRole::Frame,
-                window,
-                area,
-            });
-        }
-        if let Some(monitor) = displays.first() {
-            let (window, area) = self.open_attention_window(monitor, AttentionRole::Card, &visual);
-            windows.push(TrackedAttention {
-                monitor: monitor.clone(),
-                role: AttentionRole::Card,
-                window,
-                area,
-            });
-        }
-        let showing = !windows.is_empty();
         let pulse = Rc::clone(&visual.pulse);
         self.attention_visual = Some(visual);
-        *self.attention_windows.borrow_mut() = windows;
+        self.attention_active.set(true);
+        self.sync_attention_monitors();
 
         let live = Rc::clone(&self.attention_windows);
         let attention_generation = Rc::clone(&self.attention_generation);
         let attention_active = Rc::clone(&self.attention_active);
         gtk::glib::timeout_add_local(Duration::from_millis(35), move || {
-            if attention_generation.get() != generation {
+            if attention_generation.get() != generation || !attention_active.get() {
                 return gtk::glib::ControlFlow::Break;
             }
-            let (any_visible, frames) = {
-                let windows = live.borrow();
-                let any_visible = windows.iter().any(|item| item.window.is_visible());
-                let frames = windows
-                    .iter()
-                    .filter(|item| item.role == AttentionRole::Frame)
-                    .map(|item| item.area.clone())
-                    .collect::<Vec<_>>();
-                (any_visible, frames)
-            };
-            if !attention_active.get() && !any_visible {
-                return gtk::glib::ControlFlow::Break;
-            }
-            if any_visible {
-                pulse.set((pulse.get() + 0.05) % (2.0 * PI));
-                for area in &frames {
-                    area.queue_draw();
+            pulse.set((pulse.get() + 0.05) % (2.0 * PI));
+            for item in live.borrow().iter() {
+                if item.role == AttentionRole::Frame {
+                    item.area.queue_draw();
                 }
             }
             gtk::glib::ControlFlow::Continue
@@ -336,7 +303,6 @@ impl OverlayManager {
                 },
             );
         }
-        self.attention_active.set(showing);
     }
 
     #[cfg(target_os = "linux")]
@@ -361,12 +327,12 @@ impl OverlayManager {
         }
     }
 
-    fn open_attention_window(
+    fn track_attention(
         &self,
         monitor: &gtk::gdk::Monitor,
         role: AttentionRole,
         visual: &AttentionVisual,
-    ) -> (gtk::Window, gtk::DrawingArea) {
+    ) -> TrackedAttention {
         let layer = match role {
             AttentionRole::Frame => DrawLayer::AttentionFrame {
                 color: visual.color.clone(),
@@ -378,14 +344,20 @@ impl OverlayManager {
                 message: visual.message.clone(),
             },
         };
-        make_window(
+        let (window, area) = make_window(
             &self.application,
             monitor,
             layer,
             &self.config.identity,
             &self.config.settings,
             1.0,
-        )
+        );
+        TrackedAttention {
+            monitor: monitor.clone(),
+            role,
+            window,
+            area,
+        }
     }
 
     fn sync_attention_monitors(&mut self) {
@@ -400,7 +372,7 @@ impl OverlayManager {
         else {
             return;
         };
-        let Some(visual) = self.attention_visual.clone() else {
+        let Some(visual) = self.attention_visual.as_ref() else {
             return;
         };
         let mut next = Vec::with_capacity(update.changes.len());
@@ -413,10 +385,10 @@ impl OverlayManager {
                     monitor,
                 } => {
                     existing[index].window.close();
-                    next.push(self.track_attention(&monitors[monitor], role, &visual));
+                    next.push(self.track_attention(&monitors[monitor], role, visual));
                 }
                 AttentionChange::Open { role, monitor } => {
-                    next.push(self.track_attention(&monitors[monitor], role, &visual));
+                    next.push(self.track_attention(&monitors[monitor], role, visual));
                 }
             }
         }
@@ -430,21 +402,6 @@ impl OverlayManager {
         }
         raise_attention_windows(&next);
         *self.attention_windows.borrow_mut() = next;
-    }
-
-    fn track_attention(
-        &self,
-        monitor: &gtk::gdk::Monitor,
-        role: AttentionRole,
-        visual: &AttentionVisual,
-    ) -> TrackedAttention {
-        let (window, area) = self.open_attention_window(monitor, role, visual);
-        TrackedAttention {
-            monitor: monitor.clone(),
-            role,
-            window,
-            area,
-        }
     }
 }
 

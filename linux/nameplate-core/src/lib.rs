@@ -949,6 +949,38 @@ mod tests {
     }
 
     #[test]
+    fn attention_can_resume_from_no_outputs_only_until_dismissal_or_timeout() {
+        let windows = [("a", AttentionRole::Frame), ("a", AttentionRole::Card)];
+        let AttentionSync::Update(disconnected) = apply_attention_monitors(true, &windows, &[])
+        else {
+            panic!("an active alert must release disconnected windows");
+        };
+        assert!(disconnected.changes.is_empty());
+        assert_eq!(disconnected.close, [0, 1]);
+
+        let AttentionSync::Update(restored) = apply_attention_monitors(true, &[], &["b"]) else {
+            panic!("an active alert must return on reconnect");
+        };
+        assert_eq!(
+            restored.changes,
+            [
+                AttentionChange::Open {
+                    role: AttentionRole::Frame,
+                    monitor: 0
+                },
+                AttentionChange::Open {
+                    role: AttentionRole::Card,
+                    monitor: 0
+                },
+            ]
+        );
+        assert_eq!(
+            apply_attention_monitors(false, &[], &["b"]),
+            AttentionSync::Leave
+        );
+    }
+
+    #[test]
     fn attention_apply_keeps_every_window_without_presenting() {
         let windows = [
             ("a", AttentionRole::Frame),
