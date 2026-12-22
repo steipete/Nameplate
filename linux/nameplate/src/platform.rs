@@ -212,10 +212,42 @@ fn configure_x11(surface: &gtk::gdk::Surface, geometry: gtk::gdk::Rectangle) {
             geometry.width() as u32,
             geometry.height() as u32,
         );
-        (api.XRaiseWindow)(raw_display, xid);
         (api.XFlush)(raw_display);
     }
+    raise_x11_surface(surface);
 }
+
+pub fn raise_window(window: &gtk::Window) {
+    let Some(surface) = window.surface() else {
+        return;
+    };
+    raise_x11_surface(&surface);
+}
+
+#[cfg(target_os = "linux")]
+fn raise_x11_surface(surface: &gtk::gdk::Surface) {
+    use gdk4_x11::{X11Display, X11Surface, x11::xlib};
+
+    let Some(xsurface) = surface.downcast_ref::<X11Surface>() else {
+        return;
+    };
+    let display = surface.display();
+    let Some(xdisplay) = display.downcast_ref::<X11Display>() else {
+        return;
+    };
+    let Ok(api) = xlib::Xlib::open() else {
+        return;
+    };
+    let xid = xsurface.xid();
+    // SAFETY: GDK owns this live X display; calls run on the GTK main thread.
+    unsafe {
+        (api.XRaiseWindow)(xdisplay.xdisplay(), xid);
+        (api.XFlush)(xdisplay.xdisplay());
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn raise_x11_surface(_surface: &gtk::gdk::Surface) {}
 
 #[cfg(not(target_os = "linux"))]
 fn configure_x11(_surface: &gtk::gdk::Surface, _geometry: gtk::gdk::Rectangle) {}

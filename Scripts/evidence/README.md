@@ -40,3 +40,5 @@ do not substitute for physical display-connect/disconnect, monitor rearrangement
 mixed-scale, notch, or click-through interaction checks.
 
 Maintenance regressions: `dbus-run-session -- python3 Scripts/evidence/linux_maintenance.py linux/target/debug/nameplate <output>` requires Xephyr in addition to the X11 tools above. It checks malformed-settings retention and resizes a nested X11 display while attention is active. The Windows evidence runner also checks settings retention, attention across rebuilds, original timeouts, and both normal and failed-hook click behavior. All identities and settings are synthetic; single virtual displays do not prove physical mixed-DPI or multi-seat behavior.
+
+Linux CI also runs `dbus-run-session -- python3 Scripts/evidence/linux_hotplug.py linux/target/debug/nameplate` on a disposable runner with passwordless sudo, Xorg and the dummy video driver. It connects a second RandR output, samples the new border, removes the card's output and checks the original timeout and click dismissal. The zero-monitor case is covered in core tests.

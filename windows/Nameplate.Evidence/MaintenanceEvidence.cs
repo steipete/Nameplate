@@ -77,17 +77,21 @@ internal static class MaintenanceEvidence
             Click(center);
             Pump(250);
             Check("fallback_card_dismisses", !HasAttention());
-            var elapsed = Stopwatch.StartNew();
             manager.ShowAttention(new AttentionRequest { Message = "Synthetic timed attention", Duration = 4 });
+            var original = Application.Current.Windows.OfType<AttentionWindow>().ToHashSet();
+            var deadline = manager.AttentionExpiresAt ?? throw new InvalidOperationException("Missing attention deadline");
             Pump(1500);
             config.Save(settings with { Layers = settings.Layers with { TagEnabled = true } });
             manager.Rebuild(animate: false);
             Pump(250);
             Capture("attention-after-rebuild.png");
-            Check("attention_survives_rebuild", HasAttention());
-            Pump(Math.Max(1, 4300 - (int)elapsed.ElapsedMilliseconds));
-            Check("timeout_comparison_window", elapsed.ElapsedMilliseconds < 5300);
-            Check("original_timeout_expires", !HasAttention());
+            Check("attention_survives_rebuild", original.Count > 0 && original.SetEquals(Application.Current.Windows.OfType<AttentionWindow>()));
+            // A busy dispatcher can run the observer late. Check the deadline itself before waiting for dismissal.
+            Check("original_timeout_preserved", manager.AttentionExpiresAt == deadline);
+            var wait = Stopwatch.StartNew();
+            while (HasAttention() && wait.Elapsed < TimeSpan.FromSeconds(10))
+                Pump(50);
+            Check("original_timeout_expires", !HasAttention() && manager.AttentionExpiresAt is null);
         }
         config.Save(settings);
         {

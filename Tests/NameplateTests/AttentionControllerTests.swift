@@ -73,6 +73,57 @@ struct AttentionControllerTests {
         #expect(!panel.collectionBehavior.contains(.stationary))
     }
 
+    @Test func activeBordersFollowDisplayCountWithoutReplacingTheAlert() throws {
+        let screen = try #require(NSScreen.main ?? NSScreen.screens.first)
+        let controller = AttentionController(settings: AppSettings())
+        var completions = 0
+        controller.show(AttentionRequest(message: "Display changes", color: "#17B")) {
+            completions += 1
+        }
+        defer { controller.dismissActive() }
+
+        controller.syncFrames(validatePresentation: false, screens: [screen])
+        let original = try #require(controller.borderPanels.first)
+        controller.syncFrames(validatePresentation: false, screens: [screen, screen])
+        #expect(controller.borderPanels.count == 2)
+        let added = try #require(controller.borderPanels.last)
+        #expect(added !== original)
+        #expect(added.isVisible && added.ignoresMouseEvents)
+        #expect(added.level == original.level)
+        let border = try #require(added.contentView as? NSHostingView<PulsatingBorderView>)
+        #expect(border.rootView.colorHex == "#1177BB")
+
+        controller.syncFrames(validatePresentation: false, screens: [screen, screen])
+        #expect(controller.borderPanels == [original, added])
+        controller.syncFrames(validatePresentation: false, screens: [screen])
+        #expect(controller.borderPanels == [original])
+        #expect(!added.isVisible)
+        controller.syncFrames(validatePresentation: false, screens: [])
+        #expect(controller.borderPanels.isEmpty)
+        #expect(controller.isActive && controller.isMonitoringClicks)
+        controller.syncFrames(validatePresentation: false, screens: [screen])
+        #expect(controller.borderPanels.count == 1)
+        #expect(completions == 0)
+        controller.dismissActive()
+        #expect(completions == 1)
+        controller.syncFrames(validatePresentation: false, screens: [screen])
+        #expect(controller.borderPanels.isEmpty)
+    }
+
+    @Test func settledLossOfAllDisplaysStillFinishesTheCard() {
+        let controller = AttentionController(settings: AppSettings())
+        var completions = 0
+        controller.show(AttentionRequest(message: "Disconnect")) { completions += 1 }
+        defer { controller.dismissActive() }
+
+        controller.syncFrames(validatePresentation: false, screens: [])
+        #expect(controller.isActive)
+        controller.syncFrames(validatePresentation: true, screens: [])
+        #expect(!controller.isActive)
+        #expect(!controller.isMonitoringClicks)
+        #expect(completions == 1)
+    }
+
     @Test func explicitDismissCompletesPresentedRequestExactlyOnce() {
         let controller = AttentionController(settings: AppSettings())
         var completionCount = 0

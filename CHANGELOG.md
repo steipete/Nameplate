@@ -2,6 +2,13 @@
 
 ## 0.5.5 - Unreleased
 
+- Fixed (Linux): plugging or unplugging a monitor moves the attention card and frames to the current displays without restarting the attention timeout. Thanks @SebTardif (#67).
+- Fixed (macOS): keep one pulsing border per connected display without restarting the alert or its timer. Thanks @SebTardif (#68, #69).
+- Added: `nameplate --version` reports the installed version on macOS, Windows and Linux without launching the app.
+- Fixed: reject non-finite attention durations before sending an alert, avoiding sticky alerts on Linux and serialization failures on Windows and macOS.
+- Fixed (website): point Windows and Linux previews to their configuration guides and link to the latest release in About.
+- Maintenance (Windows): build the self-contained app with .NET 10 LTS now that .NET 8 is out of support.
+
 ## 0.5.4 - 2026-12-21
 
 **Highlights:** On Linux, unlocking another session no longer triggers a splash on your desktop. Releases now update the Homebrew cask and Linux formula directly.

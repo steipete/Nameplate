@@ -1,8 +1,11 @@
 use crate::{config, platform};
 use cairo::Context;
 use gtk::prelude::*;
-use nameplate_core::{Corner, Identity, Settings, TagPosition};
-use std::cell::Cell;
+use nameplate_core::{
+    AttentionChange, AttentionRole, AttentionSync, Corner, Identity, Settings, TagPosition,
+    apply_attention_monitors,
+};
+use std::cell::{Cell, RefCell};
 use std::f64::consts::{FRAC_PI_2, PI};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -12,11 +15,28 @@ pub struct OverlayManager {
     config: config::LoadedConfig,
     decoration_windows: Vec<DecorationWindow>,
     splash_windows: Vec<gtk::Window>,
-    attention_windows: Vec<gtk::Window>,
+    attention_windows: Rc<RefCell<Vec<TrackedAttention>>>,
+    attention_visual: Option<AttentionVisual>,
     attention_active: Rc<Cell<bool>>,
     attention_generation: Rc<Cell<u64>>,
     attention_started: Option<Instant>,
     last_splash: Option<Instant>,
+}
+
+#[derive(Clone)]
+struct TrackedAttention {
+    monitor: gtk::gdk::Monitor,
+    role: AttentionRole,
+    window: gtk::Window,
+    area: gtk::DrawingArea,
+}
+
+#[derive(Clone)]
+struct AttentionVisual {
+    color: String,
+    title: String,
+    message: String,
+    pulse: Rc<Cell<f64>>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -76,7 +96,8 @@ impl OverlayManager {
             config: config::load(None),
             decoration_windows: Vec::new(),
             splash_windows: Vec::new(),
-            attention_windows: Vec::new(),
+            attention_windows: Rc::new(RefCell::new(Vec::new())),
+            attention_visual: None,
             attention_active: Rc::new(Cell::new(false)),
             attention_generation: Rc::new(Cell::new(0)),
             attention_started: None,
@@ -102,6 +123,7 @@ impl OverlayManager {
 
     pub fn rebuild(&mut self) {
         self.replace_decorations(false);
+        self.sync_attention_monitors();
     }
 
     fn replace_decorations(&mut self, animate: bool) {
@@ -230,64 +252,40 @@ impl OverlayManager {
         self.attention_active.set(false);
         self.attention_started = Some(Instant::now());
         close_all(&mut self.splash_windows);
-        close_all(&mut self.attention_windows);
+        self.close_attention_windows();
         let color = requested_color
             .as_deref()
             .and_then(nameplate_core::normalize_hex)
             .unwrap_or_else(|| self.config.identity.color.clone());
-        let displays = monitors();
-        let pulse = Rc::new(Cell::new(0.0));
-        let mut windows = Vec::new();
-        let mut pulse_areas = Vec::new();
-        for monitor in &displays {
-            let (window, area) = make_window(
-                &self.application,
-                monitor,
-                DrawLayer::AttentionFrame {
-                    color: color.clone(),
-                    pulse: Rc::clone(&pulse),
-                },
-                &self.config.identity,
-                &self.config.settings,
-                1.0,
-            );
-            windows.push(window);
-            pulse_areas.push(area);
-        }
+        let visual = AttentionVisual {
+            color,
+            title: title.unwrap_or_else(|| "Agent needs attention".to_owned()),
+            message,
+            pulse: Rc::new(Cell::new(0.0)),
+        };
+        let pulse = Rc::clone(&visual.pulse);
+        self.attention_visual = Some(visual);
+        self.attention_active.set(true);
+        self.sync_attention_monitors();
 
-        if let Some(monitor) = displays.first() {
-            let (window, _) = make_window(
-                &self.application,
-                monitor,
-                DrawLayer::AttentionCard {
-                    color,
-                    title: title.unwrap_or_else(|| "Agent needs attention".to_owned()),
-                    message,
-                },
-                &self.config.identity,
-                &self.config.settings,
-                1.0,
-            );
-            windows.push(window);
-        }
-
-        let animation_windows = windows.clone();
+        let live = Rc::clone(&self.attention_windows);
+        let attention_generation = Rc::clone(&self.attention_generation);
+        let attention_active = Rc::clone(&self.attention_active);
         gtk::glib::timeout_add_local(Duration::from_millis(35), move || {
-            if !animation_windows
-                .iter()
-                .any(gtk::prelude::WidgetExt::is_visible)
-            {
+            if attention_generation.get() != generation || !attention_active.get() {
                 return gtk::glib::ControlFlow::Break;
             }
             pulse.set((pulse.get() + 0.05) % (2.0 * PI));
-            for area in &pulse_areas {
-                area.queue_draw();
+            for item in live.borrow().iter() {
+                if item.role == AttentionRole::Frame {
+                    item.area.queue_draw();
+                }
             }
             gtk::glib::ControlFlow::Continue
         });
         // No duration = sticky until the card is clicked.
         if let Some(seconds) = duration {
-            let timeout_windows = windows.clone();
+            let live = Rc::clone(&self.attention_windows);
             let attention_active = Rc::clone(&self.attention_active);
             let attention_generation = Rc::clone(&self.attention_generation);
             gtk::glib::timeout_add_local_once(
@@ -295,13 +293,16 @@ impl OverlayManager {
                 move || {
                     if attention_generation.get() == generation {
                         attention_active.set(false);
-                        fade_out(timeout_windows);
+                        let windows = live
+                            .borrow()
+                            .iter()
+                            .map(|item| item.window.clone())
+                            .collect::<Vec<_>>();
+                        fade_out(windows);
                     }
                 },
             );
         }
-        self.attention_active.set(!windows.is_empty());
-        self.attention_windows = windows;
     }
 
     #[cfg(target_os = "linux")]
@@ -315,8 +316,107 @@ impl OverlayManager {
             self.attention_started = None;
             self.attention_generation
                 .set(self.attention_generation.get().wrapping_add(1));
-            close_all(&mut self.attention_windows);
+            self.attention_visual = None;
+            self.close_attention_windows();
         }
+    }
+
+    fn close_attention_windows(&mut self) {
+        for item in self.attention_windows.borrow_mut().drain(..) {
+            item.window.close();
+        }
+    }
+
+    fn track_attention(
+        &self,
+        monitor: &gtk::gdk::Monitor,
+        role: AttentionRole,
+        visual: &AttentionVisual,
+    ) -> TrackedAttention {
+        let layer = match role {
+            AttentionRole::Frame => DrawLayer::AttentionFrame {
+                color: visual.color.clone(),
+                pulse: Rc::clone(&visual.pulse),
+            },
+            AttentionRole::Card => DrawLayer::AttentionCard {
+                color: visual.color.clone(),
+                title: visual.title.clone(),
+                message: visual.message.clone(),
+            },
+        };
+        let (window, area) = make_window(
+            &self.application,
+            monitor,
+            layer,
+            &self.config.identity,
+            &self.config.settings,
+            1.0,
+        );
+        TrackedAttention {
+            monitor: monitor.clone(),
+            role,
+            window,
+            area,
+        }
+    }
+
+    fn sync_attention_monitors(&mut self) {
+        let monitors = monitors();
+        let existing = self.attention_windows.borrow().clone();
+        let described: Vec<_> = existing
+            .iter()
+            .map(|item| (item.monitor.clone(), item.role))
+            .collect();
+        let AttentionSync::Update(update) =
+            apply_attention_monitors(self.attention_active.get(), &described, &monitors)
+        else {
+            return;
+        };
+        let Some(visual) = self.attention_visual.as_ref() else {
+            return;
+        };
+        let mut next = Vec::with_capacity(update.changes.len());
+        for change in update.changes {
+            match change {
+                AttentionChange::Keep(index) => next.push(existing[index].clone()),
+                AttentionChange::Replace {
+                    window: index,
+                    role,
+                    monitor,
+                } => {
+                    existing[index].window.close();
+                    next.push(self.track_attention(&monitors[monitor], role, visual));
+                }
+                AttentionChange::Open { role, monitor } => {
+                    next.push(self.track_attention(&monitors[monitor], role, visual));
+                }
+            }
+        }
+        for index in update.close {
+            existing[index].window.close();
+        }
+        if update.present
+            && let Some(card) = next.iter().find(|item| item.role == AttentionRole::Card)
+        {
+            card.window.present();
+        }
+        raise_attention_windows(&next);
+        *self.attention_windows.borrow_mut() = next;
+    }
+}
+
+fn raise_attention_windows(windows: &[TrackedAttention]) {
+    for item in windows
+        .iter()
+        .filter(|item| item.role == AttentionRole::Frame)
+    {
+        platform::raise_window(&item.window);
+    }
+    for item in windows
+        .iter()
+        .filter(|item| item.role == AttentionRole::Card)
+    {
+        platform::raise_window(&item.window);
     }
 }
 
