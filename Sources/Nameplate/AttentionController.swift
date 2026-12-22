@@ -12,7 +12,7 @@ final class AttentionController {
     static let cardMaximumHeight: CGFloat = 360
 
     private let settings: AppSettings
-    private var borderPanels: [NSPanel] = []
+    private(set) var borderPanels: [NSPanel] = []
     private var borderColorHex: String?
     private var cardPanel: NSPanel?
     private var generation = 0
@@ -73,31 +73,23 @@ final class AttentionController {
         }
     }
 
-    private func syncFrames(validatePresentation: Bool) {
-        guard self.isActive else { return }
-        let screens = NSScreen.screens
+    func syncFrames(validatePresentation: Bool, screens: [NSScreen] = NSScreen.screens) {
+        guard !self.isDismissing, let card = self.cardPanel, let colorHex = self.borderColorHex else { return }
         let plan = AttentionBorderSync.plan(
             panelCount: self.borderPanels.count,
             screenCount: screens.count)
-        if plan.closeCount > 0 {
-            for panel in self.borderPanels.suffix(plan.closeCount) {
-                panel.close()
-            }
-            self.borderPanels.removeLast(plan.closeCount)
+        for _ in 0..<plan.closeCount {
+            self.borderPanels.removeLast().close()
         }
-        for (index, panel) in self.borderPanels.enumerated() {
-            if panel.frame != screens[index].frame {
-                panel.setFrame(screens[index].frame, display: true)
-            }
+        for (panel, screen) in zip(self.borderPanels, screens) where panel.frame != screen.frame {
+            panel.setFrame(screen.frame, display: true)
         }
-        if plan.openCount > 0 {
-            let colorHex = self.borderColorHex ?? self.settings.identity.colorHex
-            let start = self.borderPanels.count
-            for index in start..<(start + plan.openCount) {
-                self.borderPanels.append(self.makeBorderPanel(for: screens[index], colorHex: colorHex))
-            }
+        for screen in screens.suffix(plan.openCount) {
+            self.borderPanels.append(self.makeBorderPanel(for: screen, colorHex: colorHex))
         }
-        if let card = self.cardPanel, let screen = NSScreen.main ?? NSScreen.screens.first {
+
+        let main = NSScreen.main
+        if let screen = screens.first(where: { $0 === main }) ?? screens.first {
             let visible = screen.visibleFrame
             var size = card.frame.size
             size.width = min(size.width, visible.width - 40)
@@ -106,7 +98,7 @@ final class AttentionController {
             if validatePresentation {
                 self.validateCardPresentation(card)
             }
-        } else if self.cardPanel != nil, validatePresentation {
+        } else if validatePresentation {
             // A stale topmost input window is worse than a dropped card.
             self.finishImmediately()
         }
