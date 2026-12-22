@@ -445,7 +445,7 @@ pre .a { color: var(--accent); transition: color .45s ease; }
   padding: 10px 16px; background: #2a2e31; border-top: 1px solid #1a1d1f;
   color: #9a9da0; font-size: 12px;
 }
-.winfooter .apply { background: var(--accent); border-color: transparent; color: #fff; font-weight: 600; }
+.winfooter .apply { text-decoration: none; background: var(--accent); border-color: transparent; color: #fff; font-weight: 600; }
 
 footer {
   padding: 60px 0 90px; border-top: 1px solid #1a1f24; margin-top: 40px;
@@ -582,11 +582,12 @@ footer a:hover { color: var(--ink); }
       <div class="pane about-pane" id="pane-about">
         <img src="icon.png" alt="Nameplate app icon">
         <h4>Nameplate</h4>
-        <p>Version 0.2.5 · MIT · © 2026 Peter Steinberger</p>
+        <p><a href="https://github.com/steipete/Nameplate/releases/latest">Latest release</a> · MIT · © 2026 Peter Steinberger</p>
         <a id="aboutDownload" href="https://github.com/steipete/Nameplate/releases/latest/download/Nameplate.dmg">Download</a> · <a href="https://github.com/steipete/Nameplate">GitHub</a>
       </div>
       <div class="winfooter">
-        <span>Happy with it? Send it to the app.</span>
+        <span id="configHint">Happy with it? Send it to the app.</span>
+        <a class="btn-small apply" id="configGuide" hidden>Configuration guide</a>
         <button class="btn-small apply" id="applyOnMac" title="Opens Nameplate and asks to apply this configuration">Apply on this Mac</button>
       </div>
     </div>
@@ -859,6 +860,13 @@ const DOWNLOADS = {
   linux: ["Download for Linux", "https://github.com/steipete/Nameplate/releases/latest/download/Nameplate-Linux-x86_64.tar.gz"],
 };
 const heroDownload = document.querySelector(".hero .btn.primary");
+function updateConfigAction(os) {
+  const mac = os === "mac";
+  $("applyOnMac").hidden = !mac;
+  $("configGuide").hidden = mac;
+  $("configHint").textContent = mac ? "Happy with it? Send it to the app." : "Set these options in settings.json.";
+  if (!mac) $("configGuide").href = `https://github.com/steipete/Nameplate/blob/main/${os}/README.md#configuration`;
+}
 function setOS(os) {
   win.dataset.os = os;
   document.body.classList.toggle("squircle", os === "mac");
@@ -873,7 +881,7 @@ function setOS(os) {
   heroDownload.textContent = label;
   heroDownload.href = href;
   document.getElementById("aboutDownload").href = href;
-  document.getElementById("applyOnMac").textContent = os === "mac" ? "Apply on this Mac" : "Apply on this machine";
+  updateConfigAction(os);
 }
 document.querySelectorAll("#osToggle button").forEach(b => b.addEventListener("click", () => setOS(b.dataset.os)));
 function detectOS(p) {

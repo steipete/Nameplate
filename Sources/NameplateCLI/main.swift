@@ -22,6 +22,7 @@ func usage() -> Never {
         (no --duration: card stays until clicked)
         (--wait timeout defaults to 600 seconds; exits 0 clicked, 3 app-dismissed,
          4 timed out, expired, or superseded)
+      nameplate --version
       nameplate splash
       nameplate settings
       nameplate dismiss
@@ -104,6 +105,14 @@ guard let command = arguments.first else { usage() }
 arguments.removeFirst()
 
 switch command {
+case "--version" where arguments.isEmpty:
+    // Homebrew links Contents/Helpers/nameplate into its bin directory.
+    let appURL = Bundle.main.executableURL?.resolvingSymlinksInPath()
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    let app = appURL.flatMap { $0.pathExtension == "app" ? Bundle(url: $0) : nil }
+    let version = app?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+    print("nameplate " + (version ?? "dev"))
+
 case "attention":
     var title: String?
     var duration: Double?
@@ -124,7 +133,7 @@ case "attention":
         switch argument {
         case "--title": title = flagValue()
         case "--duration":
-            guard let value = Double(flagValue()) else { fail("--duration expects seconds") }
+            guard let value = Double(flagValue()), value.isFinite else { fail("--duration expects seconds") }
             duration = value
         case "--color":
             let value = flagValue()

@@ -29,7 +29,9 @@ fn parse_attention(args: &[String]) -> Result<DaemonCommand, String> {
                 duration = Some(
                     value
                         .parse::<f64>()
-                        .map_err(|_| "--duration must be a number".to_owned())?,
+                        .ok()
+                        .filter(|seconds| seconds.is_finite())
+                        .ok_or_else(|| "--duration must be a number".to_owned())?,
                 )
             }
             "--color" => {
@@ -53,7 +55,15 @@ fn parse_attention(args: &[String]) -> Result<DaemonCommand, String> {
 pub fn print_help() {
     println!(
         "Nameplate for Linux\n\n\
-         Usage:\n  nameplate\n  nameplate splash\n  \
+         Usage:\n  nameplate\n  nameplate --version\n  nameplate splash\n  \
          nameplate attention <message> [--title <text>] [--duration <seconds>] [--color <hex>]"
     );
+}
+
+#[test]
+fn non_finite_duration_cannot_turn_into_a_sticky_alert() {
+    for seconds in ["NaN", "inf", "-inf", "1e999"] {
+        let args = ["attention", "test", "--duration", seconds].map(String::from);
+        assert!(parse_command(&args).is_err());
+    }
 }

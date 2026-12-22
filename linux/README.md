@@ -19,7 +19,7 @@ Alternatively, download the `x86_64` or `arm64` Linux tarball from the [latest r
 Install Rust, a C compiler, `pkg-config`, GTK4 development headers, and X11 development headers. Package names vary by distribution; on Debian/Ubuntu they are typically:
 
 ```sh
-sudo apt install build-essential pkg-config libgtk-4-dev libx11-dev
+sudo apt install build-essential pkg-config libgtk-4-dev libx11-dev libxi-dev
 ```
 
 Build from this directory:

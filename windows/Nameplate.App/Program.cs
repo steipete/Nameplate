@@ -35,6 +35,10 @@ public static class Program
         string json;
         switch (args[0].ToLowerInvariant())
         {
+            case "--version" when args.Length == 1:
+                NativeMethods.AttachParentConsoleIfNeeded();
+                Console.WriteLine($"nameplate {typeof(Program).Assembly.GetName().Version!.ToString(3)}");
+                return 0;
             case "splash" when args.Length == 1:
                 json = JsonSerializer.Serialize(new PipeCommand { Command = "splash" }, JsonOptions.Default);
                 break;
@@ -83,7 +87,7 @@ public static class Program
                 case "--title":
                     title = value;
                     break;
-                case "--duration" when double.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out var parsed) && parsed > 0:
+                case "--duration" when double.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out var parsed) && double.IsFinite(parsed) && parsed > 0:
                     duration = parsed;
                     break;
                 case "--color" when ColorHex.Normalize(value) is { } normalized:
@@ -114,6 +118,7 @@ public static class Program
     private static void PrintUsage()
     {
         Console.Error.WriteLine("Usage:");
+        Console.Error.WriteLine("  nameplate --version");
         Console.Error.WriteLine("  nameplate splash");
         Console.Error.WriteLine("  nameplate attention \"<message>\" [--title <title>] [--duration <seconds>] [--color <hex>]");
     }

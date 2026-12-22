@@ -32,6 +32,10 @@ struct Runtime {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args == ["--version"] {
+        println!("nameplate {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
     if !args.is_empty() {
         match cli::parse_command(&args) {
             Ok(Some(command)) => {

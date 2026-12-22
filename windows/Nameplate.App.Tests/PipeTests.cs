@@ -12,6 +12,32 @@ namespace Nameplate.App.Tests;
 public sealed class PipeTests
 {
     [Fact]
+    public void VersionPrintsWithoutStartingTheTray()
+    {
+        using var output = new StringWriter();
+        var original = Console.Out;
+        Console.SetOut(output);
+        try
+        {
+            Assert.Equal(0, Program.Main(["--version"]));
+            Assert.Equal($"nameplate {typeof(Program).Assembly.GetName().Version!.ToString(3)}", output.ToString().Trim());
+        }
+        finally
+        {
+            Console.SetOut(original);
+        }
+    }
+
+    [Theory]
+    [InlineData("Infinity")]
+    [InlineData("NaN")]
+    [InlineData("1e999")]
+    public void NonFiniteDurationIsAUsageError(string seconds)
+    {
+        Assert.Equal(2, Program.Main(["attention", "test", "--duration", seconds]));
+    }
+
+    [Fact]
     public async Task CommandsReachTheCurrentSessionServer()
     {
         var received = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);

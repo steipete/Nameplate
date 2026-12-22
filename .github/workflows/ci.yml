@@ -22,6 +22,13 @@ jobs:
         run: node Scripts/test_tag_placement.mjs
       - name: Package app (ad-hoc signed)
         run: APP_IDENTITY="-" ./Scripts/package_app.sh release
+      - name: Check packaged CLI
+        run: |
+          source version.env
+          cli=Nameplate.app/Contents/Helpers/nameplate
+          test "$("$cli" --version)" = "nameplate $MARKETING_VERSION"
+          if "$cli" attention test --duration nan 2>error.log; then exit 1; fi
+          grep -Fq -- '--duration expects seconds' error.log
 
   windows-build-and-test:
     runs-on: windows-latest
@@ -29,7 +36,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
       - name: Test core
         run: dotnet test windows/Nameplate.Core.Tests/Nameplate.Core.Tests.csproj
       - name: Test Windows command transport
@@ -38,6 +45,8 @@ jobs:
         run: dotnet test windows/Nameplate.App.Tests/Nameplate.App.Tests.csproj
       - name: Build app
         run: dotnet build windows/Nameplate.App/Nameplate.App.csproj
+      - name: Verify Windows CLI output in a console and a pipe
+        run: python .github/scripts/verify-windows-cli.py windows/Nameplate.App/bin/Debug/net10.0-windows/nameplate.exe
       - name: Capture live Windows placement
         env:
           NAMEPLATE_EVIDENCE_SHA: ${{ github.sha }}
@@ -67,6 +76,10 @@ jobs:
         env:
           NAMEPLATE_EVIDENCE_SHA: ${{ github.sha }}
         run: dbus-run-session -- python3 Scripts/evidence/linux.py "${{ runner.temp }}/nameplate-linux-evidence"
+      - name: Check Linux CLI version without a display
+        run: |
+          source version.env
+          test "$(linux/target/debug/nameplate --version)" = "nameplate $MARKETING_VERSION"
       - name: Verify Linux daemon lifecycle
         run: dbus-run-session -- python3 Scripts/evidence/linux_lifecycle.py linux/target/debug/nameplate "${{ runner.temp }}/nameplate-linux-evidence/lifecycle"
       - name: Verify settings reload and live monitor resize

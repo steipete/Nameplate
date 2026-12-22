@@ -47,7 +47,7 @@ Windows and Linux use their existing local JSON configuration. The key remains `
 }
 ```
 
-Offsets use points on macOS, device-independent pixels on Windows, and pixels on Linux/the website. Existing corner choices, valid offsets, and the bottom-left default are preserved. These new position values require an updated app; watermark corners remain unchanged. The website's **Apply on this Mac** link includes the selected position and signed offsets.
+Offsets use points on macOS, device-independent pixels on Windows, and pixels on Linux/the website. Existing corner choices, valid offsets, and the bottom-left default are preserved. These new position values require an updated app; watermark corners remain unchanged. The website's **Apply on this Mac** button includes the selected position and signed offsets. Windows and Linux previews link to their respective settings file guides.
 
 ## Connect triggers
 
