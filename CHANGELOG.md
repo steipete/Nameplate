@@ -2,6 +2,8 @@
 
 ## 0.6.1 - Unreleased
 
+- Update Sparkle to 2.11.1 for safer handling of macOS delta updates and signature data.
+
 ## 0.6.0 - 2026-12-22
 
 **Highlights:** On macOS and Linux, attention alerts follow the monitors you plug in or unplug without resetting the timer. Thanks @SebTardif! On all three platforms, `nameplate --version` reports the installed version and the CLI rejects invalid alert durations. Windows now ships with .NET 10 LTS.
